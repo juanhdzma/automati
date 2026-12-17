@@ -16,7 +16,7 @@ pip install -r requirements-dev.txt
 pytest tests -q
 ```
 
-They cover toggle and timer logic, the HTTP status codes (422, 503, 502), the scheduler (due, not yet due, expired, failed), the Tuya status translation (switch on/off, curtain 100/0/in-between, the `"Error"` dict), the TV toggle and pairing errors, payday, and Telegram. None of them touch the network: `tests/conftest.py` has a `FakeClient` for the device layer, and the transport tests replace `tinytuya.OutletDevice` and `AndroidTVRemote` with fakes.
+They cover toggle and timer logic, the HTTP status codes (422, 503, 502), the scheduler (due, not yet due, expired, failed), the Tuya status translation (switch on/off, curtain 100/0/in-between, the `"Error"` dict), the TV toggle and pairing errors, and Telegram. None of them touch the network: `tests/conftest.py` has a `FakeClient` for the device layer, and the transport tests replace `tinytuya.OutletDevice` and `AndroidTVRemote` with fakes.
 
 ## Running against the real devices
 

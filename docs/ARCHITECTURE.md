@@ -1,10 +1,10 @@
 # Architecture
 
-Automati is a single FastAPI process that hosts unrelated personal automations as sections: `smart_home`, `telegram` and `scriptable_ios` today. Each section is a router in `routers/` plus a package in `logic/`, and a new automation is added as a new section without touching the others. Smart home also runs a background scheduler task for timers. The boundary that matters most is between routers and logic: routers validate and format, and only `logic/` talks to devices or external APIs.
+Automati is a single FastAPI process that hosts unrelated personal automations as sections: `smart_home` and `telegram` today. Each section is a router in `routers/` plus a package in `logic/`, and a new automation is added as a new section without touching the others. Smart home also runs a background scheduler task for timers. The boundary that matters most is between routers and logic: routers validate and format, and only `logic/` talks to devices or external APIs.
 
 ## System context
 
-iPhone Shortcuts and a Scriptable widget call the API over the home network. The container runs on the home server and needs a route to the LAN where the devices live:
+iPhone Shortcuts call the API over the home network. The container runs on the home server and needs a route to the LAN where the devices live:
 
 - **Tuya devices** (fan plug, light switch, curtain motor): local protocol on TCP 6668, AES-encrypted with each device's local key. No cloud, no Home Assistant.
 - **TV** (Hisense, Google TV): Android TV Remote protocol on 6466 (commands) and 6467 (pairing), authenticated with a client certificate.
@@ -31,7 +31,7 @@ src/automati/
   main.py                  App, lifespan (clients, scheduler task), error handlers
   config.py                Settings from env vars; fails at boot if one is missing
   pair_tv.py               One-off TV pairing: python -m automati.pair_tv
-  routers/                 smart_home, scriptable_ios, telegram
+  routers/                 smart_home, telegram
   logic/smart_home/
     devices.py             Registry: item -> dev_id, IP, protocol version, kind
     client.py              TuyaClient: one TCP connection per command
@@ -39,12 +39,8 @@ src/automati/
     tv.py                  TvRemote: POWER press and release
     schedule.py            Timers: on now, off later; scheduler loop
     store.py               SQLite timers table
-  logic/scriptable_ios/
-    payday.py              Next payday adjusted to a business day
   logic/telegram/
     client.py              sendMessage against the Bot API
-scriptable/
-  payday.js                Scriptable widget, runs on the iPhone, not here
 tests/                     pytest; fakes for every transport, no network
 ```
 
@@ -82,5 +78,4 @@ Logs and error messages are in Spanish; code is in English.
 | A timer more than 1 hour late is dropped, not applied | After a long outage, turning something off hours late matches no one's intent. | It is marked `expired` with the delay, and the device stays on. |
 | A failed timer is not retried | There is no way to know whether the previous command reached the device. | It is marked `failed` with the error and logged. |
 | The Telegram chat is fixed by `TELEGRAM_CHAT_ID` | The service has no auth; a `chat_id` parameter would let anyone use the bot against any chat. | Messaging another chat needs a config change. |
-| Colombian holidays come from the `holidays` library | The payday calculation shouldn't depend on a website staying up or keeping its HTML. | Holidays depend on the library being kept up to date. |
 | No authentication | It runs only on an internal network; auth would be machinery to maintain that no one asked for. | Anyone who reaches the container controls the house. See Security in the README. |

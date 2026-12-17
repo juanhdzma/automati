@@ -12,7 +12,7 @@
 
 **The problem:** small automations end up as loose scripts, each with its own copy of the setup and its own place to run. Toggling a device, sending myself a message or feeding an iPhone widget each needed something to call, and there was no single place for it.
 
-**What Automati does:** it puts every automation behind one HTTP API that iPhone Shortcuts, Scriptable widgets or anything else on the network can call. Each automation is a section with its own router and logic: today the house (lights, fan, curtain and TV, controlled directly on the LAN, with timers), Telegram messages and data for Scriptable widgets. A new automation is a new section next to the others, without touching the existing ones.
+**What Automati does:** it puts every automation behind one HTTP API that iPhone Shortcuts or anything else on the network can call. Each automation is a section with its own router and logic: today the house (lights, fan, curtain and TV, controlled directly on the LAN, with timers) and Telegram messages. A new automation is a new section next to the others, without touching the existing ones.
 
 **Who it's for:** me. It is wired to my own devices, accounts and habits. Take it as a starting point for your own, not as something to install as-is.
 
@@ -38,17 +38,6 @@ curl -X POST 'http://automati:8000/smart-home/timer?item=fan&seconds=1800'
 ```
 
 `item` is `light`, `fan`, `curtain` or `tv` for toggle, and only the switches (`light`, `fan`) for timer. `seconds` goes from 1 to 86400. Errors: `422` for an unknown item or out-of-range seconds, `503` when the device doesn't answer, has no IP configured, has the wrong key, or (the TV) has no `TV_HOST` or isn't paired.
-
-**Scriptable widget**
-
-- Next payday (the 24th, moved back to the last business day)
-- Colombian holidays from the `holidays` library, no scraping
-- Client code in `scriptable/payday.js`, pasted into the Scriptable app
-
-```bash
-curl http://automati:8000/scriptable-ios/payday
-# {"next_payday": "2026-10-23", "days_left": 5}
-```
 
 **Telegram**
 

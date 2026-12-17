@@ -13,7 +13,7 @@ from .logic.smart_home.store import TimerStore
 from .logic.smart_home.toggle import DeviceUnavailable
 from .logic.smart_home.tv import TvRemote
 from .logic.telegram.client import TelegramClient, TelegramError
-from .routers import scriptable_ios, smart_home, telegram
+from .routers import smart_home, telegram
 
 logging.basicConfig(
     level=logging.INFO,
@@ -59,7 +59,6 @@ app = FastAPI(
 )
 
 app.include_router(smart_home.router)
-app.include_router(scriptable_ios.router)
 app.include_router(telegram.router)
 
 

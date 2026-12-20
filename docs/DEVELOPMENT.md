@@ -7,7 +7,7 @@ Python 3.14, the same version as the image and CI.
 ```bash
 python3.14 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements.txt --group dev
 ```
 
 ## Tests

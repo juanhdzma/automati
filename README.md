@@ -70,7 +70,7 @@ Re-pairing changes the local key: copy the new `key` into its `TUYA_KEY_*` varia
 | I want to… | Run |
 |---|---|
 | Try it | `docker run --env-file .env -v automati-data:/data -p 127.0.0.1:8000:8000 ghcr.io/juanhdzma/automati:latest` |
-| Work on the code | `pip install -r requirements-dev.txt && pytest tests -q`, details in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
+| Work on the code | `pip install -r requirements.txt --group dev && pytest tests -q`, details in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | Deploy | A Portainer stack with `docker-compose.yml`, in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
 ## Configuration

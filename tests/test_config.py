@@ -18,11 +18,13 @@ def test_empty_variable_counts_as_missing(env, monkeypatch):
         load_settings()
 
 
-def test_a_short_api_key_is_refused(env, monkeypatch):
-    monkeypatch.setenv("API_KEY", "short")
-
+def test_the_api_key_needs_at_least_16_characters(env, monkeypatch):
+    monkeypatch.setenv("API_KEY", "k" * 15)
     with pytest.raises(RuntimeError, match="at least 16"):
         load_settings()
+
+    monkeypatch.setenv("API_KEY", "k" * 16)
+    assert load_settings().api_key == "k" * 16
 
 
 def test_each_device_gets_its_own_key(env):

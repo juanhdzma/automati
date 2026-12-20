@@ -66,7 +66,7 @@ async def test_a_failing_store_switches_the_device_back_off(tmp_path):
     ]
 
 
-async def test_a_failing_rollback_does_not_hide_the_store_error(tmp_path):
+async def test_a_failing_rollback_does_not_hide_the_store_error(tmp_path, caplog):
     store = _store(tmp_path)
     client = FakeClient(["off"])
     store.close()
@@ -81,6 +81,8 @@ async def test_a_failing_rollback_does_not_hide_the_store_error(tmp_path):
 
     with pytest.raises(sqlite3.ProgrammingError):
         await schedule.start_timer(client, store, "fan", seconds=60, clock=lambda: NOW)
+
+    assert "Could not switch the device back off" in [r.getMessage() for r in caplog.records]
 
 
 async def test_a_timer_of_an_unknown_item_fails_without_blocking_the_others(tmp_path):

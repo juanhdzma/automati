@@ -5,7 +5,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from automati.main import app
+from automati.routers import smart_home
 from automati.routers.auth import ApiKeyMiddleware
+from fastapi import FastAPI
 from conftest import API_KEY
 
 PROTECTED = [
@@ -69,6 +71,7 @@ async def test_the_middleware_rejects_before_reading_the_body(caplog):
     assert sent[0]["status"] == 401
     assert json.loads(sent[1]["body"]) == {"detail": "Invalid or missing API key"}
     assert caplog.records[0].client == "192.0.2.7"
+    assert caplog.records[0].path == "/telegram/message"
 
 
 def test_a_malformed_body_without_key_is_still_401(env):
@@ -78,3 +81,38 @@ def test_a_malformed_body_without_key_is_still_401(env):
         )
 
     assert resp.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        API_KEY[:3],
+        API_KEY[:-1],
+        API_KEY + "x",
+        API_KEY[:3] + "z" * (len(API_KEY) - 3),
+        API_KEY.upper(),
+    ],
+)
+def test_only_the_exact_key_is_accepted(client, sent):
+    resp = client.post(
+        "/smart-home/toggle", params={"item": "fan"}, headers={"X-API-Key": sent}
+    )
+
+    assert resp.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/healthz", "/health/x", "/h", "/healthcheck", "/"])
+def test_only_the_exact_health_path_is_open(env, path):
+    with TestClient(app) as anonymous:
+        assert anonymous.get(path).status_code == 401
+
+
+def test_the_router_dependency_also_rejects_on_its_own():
+    isolated = FastAPI()
+    isolated.state.api_key = "the-real-key-0123456789"
+    isolated.include_router(smart_home.router)
+
+    resp = TestClient(isolated).post("/smart-home/toggle", params={"item": "fan"})
+
+    assert resp.status_code == 401
+    assert resp.json() == {"detail": "Invalid or missing API key"}

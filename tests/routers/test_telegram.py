@@ -15,6 +15,16 @@ def test_endpoint_sends_the_message(client):
     assert fake.sent == ["hola"]
 
 
+def test_the_whole_text_is_sent(client):
+    fake = FakeTelegram()
+    app.dependency_overrides[get_telegram_client] = lambda: fake
+    text = "a long message that must not be cut anywhere " * 20
+
+    client.post("/telegram/message", json={"text": text})
+
+    assert fake.sent == [text]
+
+
 def test_text_length_limits_are_inclusive(client):
     app.dependency_overrides[get_telegram_client] = lambda: FakeTelegram()
 

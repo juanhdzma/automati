@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+from datetime import UTC, datetime
 
 import pytest
 
@@ -54,6 +55,16 @@ def test_log_records_keep_their_extra_fields():
     assert payload["level"] == "INFO"
     assert payload["logger"] == "t"
     assert payload["timer_id"] == "abc123"
+    assert payload["time"] == datetime.fromtimestamp(record.created, UTC).isoformat(
+        timespec="seconds"
+    )
+
+
+def test_log_time_is_utc_iso8601():
+    record = logging.getLogger("t").makeRecord("t", logging.INFO, "f.py", 1, "m", (), None)
+    record.created = 0
+
+    assert json.loads(JsonFormatter().format(record))["time"] == "1970-01-01T00:00:00+00:00"
 
 
 def test_log_records_keep_the_traceback():

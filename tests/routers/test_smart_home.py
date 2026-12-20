@@ -57,6 +57,21 @@ def test_toggle_tv_goes_through_the_remote(client, monkeypatch):
     assert resp.json() == {"item": "tv", "label": "TV", "previous_state": "on", "state": "off"}
 
 
+@pytest.mark.parametrize(("is_on", "state", "presses"), [(True, "on", 0), (True, "off", 2)])
+def test_toggle_tv_passes_the_desired_state_through(client, monkeypatch, is_on, state, presses):
+    FakeRemote.instances, FakeRemote.events = [], []
+    FakeRemote.is_on, FakeRemote.connect_error, FakeRemote.connect_delay = is_on, None, 0
+    monkeypatch.setattr(tv_module, "AndroidTVRemote", FakeRemote)
+    monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0)
+    monkeypatch.setattr(tv_module, "SETTLE_SECONDS", 0)
+    app.dependency_overrides[get_tv_remote] = lambda: TvRemote("192.0.2.10", "c.pem", "k.pem")
+
+    resp = client.post("/smart-home/toggle", params={"item": "tv", "state": state})
+
+    assert resp.json()["state"] == state
+    assert len(FakeRemote.instances[0].keys) == presses
+
+
 def test_tv_without_host_is_503(client):
     app.dependency_overrides[get_tv_remote] = lambda: TvRemote(None, "c.pem", "k.pem")
     resp = client.post("/smart-home/toggle", params={"item": "tv"})

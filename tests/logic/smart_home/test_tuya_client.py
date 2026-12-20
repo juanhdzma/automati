@@ -61,7 +61,7 @@ async def test_error_dict_is_device_unavailable_without_the_raw_error(outlet):
     assert outlet.instances[0].closed
 
 
-async def test_a_network_error_is_device_unavailable(outlet):
+async def test_a_network_error_is_device_unavailable(outlet, caplog):
     class Broken(FakeOutlet):
         def status(self):
             raise ConnectionResetError("reset by peer")
@@ -72,6 +72,8 @@ async def test_a_network_error_is_device_unavailable(outlet):
         await TuyaClient(KEYS).get_state(DEVICES["fan"])
 
     assert Broken.instances[-1].closed
+    [record] = [r for r in caplog.records if r.getMessage() == "Device connection failed"]
+    assert (record.dev_id, record.error) == (DEVICES["fan"].dev_id, "ConnectionResetError")
 
 
 @pytest.mark.parametrize(

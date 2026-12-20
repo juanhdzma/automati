@@ -35,7 +35,7 @@ curl -X POST -H "X-API-Key: $API_KEY" 'http://automati:8000/smart-home/timer?ite
 # {"item": "fan", "label": "Ventilador", "state": "on", "off_in_seconds": 1800}
 ```
 
-`item` is `light`, `fan`, `curtain` or `tv` for toggle, and only the switches (`light`, `fan`) for timer. Toggle flips the current state; add `state=on|off` (`open|closed` for the curtain) to set it instead, which is safe to repeat: a device already in that state gets no command. `seconds` goes from 1 to 86400. Errors, always as `{"detail": "..."}`: `401` for a missing or wrong key, `422` for an unknown item, a state the device doesn't have or out-of-range seconds, `503` when the device doesn't answer, answers something unexpected, has the wrong key, or (the TV) has no `TV_HOST` or isn't paired. The `503` detail never includes the raw device error; it goes to the logs.
+`item` is `light`, `fan`, `curtain` or `tv` for toggle, and only the switches (`light`, `fan`) for timer. Toggle flips the current state; add `state=on|off` (`open|closed` for the curtain) to set it instead, which is safe to repeat: a device already in that state gets no command. `seconds` goes from 1 to 86400. Errors, always as `{"detail": "..."}`: `401` for a missing or wrong key, `422` for an unknown item, a state the device doesn't have or out-of-range seconds, `503` when the device doesn't answer, answers something unexpected, has the wrong key, or (the TV) has no `TV_HOST`, isn't paired or ignores POWER twice (`did not turn on`), and `413` for a body over 16 KiB. The `503` detail never includes the raw device error; it goes to the logs.
 
 **Telegram**
 
@@ -49,7 +49,7 @@ curl -X POST http://automati:8000/telegram/message -H "X-API-Key: $API_KEY" -H '
 
 `text` must be 1 to 4096 characters (`422` otherwise); `502` when Telegram fails, rejects the message or answers something unexpected.
 
-`GET /health` is the container healthcheck: it needs no key and never touches devices. There is no Swagger UI; the contract is described here.
+`GET /health` is the container healthcheck: it needs no key, never touches devices, and answers 503 if the scheduler task died. There is no Swagger UI; the contract is described here.
 
 ## How do I…
 
@@ -57,7 +57,7 @@ curl -X POST http://automati:8000/telegram/message -H "X-API-Key: $API_KEY" -H '
 Create a Shortcut with a "Get contents of URL" action, method `POST`, URL `http://automati:8000/smart-home/toggle?item=light`. Show `state` from the response to see where it ended up.
 
 ### Leave the fan on for a while
-`POST /smart-home/timer?item=fan&seconds=1800`. The fan turns on now and off in 30 minutes, even if the container restarts in between. A new timer for the same item replaces the pending one. There is no cancel: turning it off by hand early is fine, the scheduled off is a no-op.
+`POST /smart-home/timer?item=fan&seconds=1800`. The fan turns on now and off in 30 minutes, even if the container restarts in between. A new timer for the same item replaces the pending one, and finished timers are purged after 30 days. There is no cancel: turning it off by hand early is fine, the scheduled off is a no-op.
 
 ### Pair the TV
 With the container running, `docker exec -it automati python -m automati.logic.smart_home.pair_tv`, then type the code the TV shows. Once is enough. More in [Deployment](docs/DEPLOYMENT.md#tv-pairing).
@@ -69,7 +69,7 @@ Re-pairing changes the local key: copy the new `key` into its `TUYA_KEY_*` varia
 
 | I want to… | Run |
 |---|---|
-| Try it | `docker run --env-file .env -v automati-data:/data -p 127.0.0.1:8000:8000 ghcr.io/juanhdzma/automati:latest` |
+| Try it | `docker run --env-file .env -v db:/data -p 127.0.0.1:8000:8000 ghcr.io/juanhdzma/automati:latest` |
 | Work on the code | `pip install -r requirements.txt --group dev && pytest tests -q`, details in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | Deploy | A Portainer stack with `docker-compose.yml`, in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
@@ -79,14 +79,15 @@ Copy `.env.example` to `.env`, which documents every variable. With `docker run 
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `API_KEY` | Yes | Shared secret for the `X-API-Key` header |
+| `API_KEY` | Yes | Shared secret for the `X-API-Key` header, at least 32 characters |
 | `TUYA_KEY_FAN`, `TUYA_KEY_LIGHT`, `TUYA_KEY_CURTAIN` | Yes | Local key of each Tuya device |
 | `TELEGRAM_BOT_TOKEN` | Yes | From @BotFather |
 | `TELEGRAM_CHAT_ID` | Yes | The only chat that receives messages; it must have sent `/start` to the bot |
 | `TRUSTED_CLIENTS` | No | IPs or CIDR ranges allowed to call `/smart-home` without the key when they send `X-Client: widget` |
 | `TRUSTED_PROXIES` | No | Reverse proxy addresses whose `X-Real-IP` is believed, so `TRUSTED_CLIENTS` sees the real client |
+| `ALLOWED_HOSTS` | No | `Host` values the API answers to, comma separated; empty disables the check and `localhost` is always allowed |
 | `TV_HOST` | No | TV IP; without it, `item=tv` answers 503 |
-| `DB_PATH` | No | Timers database, default `/data/automati.db`; the TV certificate is stored in the same directory |
+| `DB_PATH` | No | Timers database, default `/data/automati.db` (the compose file passes it); the TV certificate is stored in the same directory |
 
 Device IDs, IPs and protocol versions are not configuration: they live in `src/automati/logic/smart_home/devices.py`.
 
@@ -102,7 +103,7 @@ Device IDs, IPs and protocol versions are not configuration: they live in `src/a
 
 Automati is built for a trusted home network, not the internet.
 
-- **Trusted clients.** A widget app cannot hold a key, so `TRUSTED_CLIENTS` lets chosen addresses call `/smart-home` (never Telegram) with just the `X-Client: widget` header. Anyone using one of those addresses controls the devices, and `TRUSTED_PROXIES` should list only the reverse proxy: any other peer in that range could claim a trusted address.
+- **Trusted clients.** A widget app cannot hold a key, so `TRUSTED_CLIENTS` lets chosen addresses call `/smart-home` (never Telegram) with just the `X-Client: widget` header. Anyone using one of those addresses controls the devices, and `TRUSTED_PROXIES` should list only the reverse proxy's own /32: any other peer in that range could claim a trusted address. Use a fixed LAN address for the phone, never a VPN range. Details in [Deployment](docs/DEPLOYMENT.md#trusted-proxies-and-clients).
 - **One shared key, no users, no rate limiting.** Every endpoint except `/health` needs `X-API-Key`; without it nothing reaches a device or Telegram, which also stops a web page in a browser on the LAN from firing requests. Anyone who has the key can call every automation, and it stops being acceptable the moment the network has internet ingress.
 - **The compose file publishes no ports and joins no network.** Whoever deploys it attaches it to an internal network on purpose.
 - **The local keys control the devices** from any machine on the LAN. They live only in env vars, never in the repo, tests or examples. A leaked key is rotated by re-pairing the device.
@@ -110,7 +111,7 @@ Automati is built for a trusted home network, not the internet.
 
 The `docker run` command above binds to localhost on purpose; publishing the port on every interface exposes the API to the whole network. For remote access, use a VPN such as Tailscale or WireGuard instead of exposing the container.
 
-The application logs are one JSON object per line, with the structured fields (`timer_id`, `dev_id`, `state`) as keys and the time in UTC. uvicorn prints its own startup and access lines as plain text.
+The application logs are one JSON object per line, with the structured fields (`timer_id`, `dev_id`, `state`) as keys and the time in UTC. The Telegram bot token is redacted from them. uvicorn prints its own startup and access lines as plain text.
 
 ---
 

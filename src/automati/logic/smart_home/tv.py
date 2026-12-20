@@ -12,7 +12,8 @@ logger = logging.getLogger(__name__)
 CLIENT_NAME = "automati"
 CONNECT_TIMEOUT_SECONDS = 5
 PRESS_SECONDS = 0.2
-SETTLE_SECONDS = 1
+CONFIRM_TIMEOUT_SECONDS = 4
+MAX_PRESSES = 2
 
 
 class TvRemote:
@@ -38,13 +39,7 @@ class TvRemote:
             current = self._read_state(remote)
             target = desired or (State.OFF if current == State.ON else State.ON)
             if target != current:
-                # The Hisense ignores a short POWER from standby and drops a key sent right
-                # before the connection closes: the press is simulated with start/end and
-                # the connection stays open for a moment.
-                remote.send_key_command("POWER", "START_LONG")
-                await asyncio.sleep(PRESS_SECONDS)
-                remote.send_key_command("POWER", "END_LONG")
-                await asyncio.sleep(SETTLE_SECONDS)
+                await self._press_until(remote, target)
         except InvalidAuth:
             raise DeviceUnavailable(
                 f"'{TV_LABEL}' is not paired: run python -m automati.logic.smart_home.pair_tv"
@@ -66,6 +61,31 @@ class TvRemote:
             },
         )
         return result
+
+    async def _press_until(self, remote: AndroidTVRemote, target: State) -> None:
+        reached = asyncio.Event()
+        wants_on = target == State.ON
+
+        def on_update(is_on: bool) -> None:
+            if is_on == wants_on:
+                reached.set()
+
+        remote.add_is_on_updated_callback(on_update)
+        for attempt in range(1, MAX_PRESSES + 1):
+            # The Hisense ignores a short POWER from standby: the press is simulated
+            # with start/end, and it is sometimes ignored anyway, so the new state is awaited.
+            remote.send_key_command("POWER", "START_LONG")
+            await asyncio.sleep(PRESS_SECONDS)
+            remote.send_key_command("POWER", "END_LONG")
+            try:
+                async with asyncio.timeout(CONFIRM_TIMEOUT_SECONDS):
+                    await reached.wait()
+                return
+            except TimeoutError:
+                logger.warning(
+                    "TV ignored POWER", extra={"host": self._host, "attempt": attempt}
+                )
+        raise DeviceUnavailable(f"'{TV_LABEL}' did not turn {target}")
 
     @staticmethod
     def _read_state(remote: AndroidTVRemote) -> State:

@@ -49,7 +49,6 @@ def test_toggle_tv_goes_through_the_remote(client, monkeypatch):
     FakeRemote.is_on, FakeRemote.connect_error, FakeRemote.connect_delay = True, None, 0
     monkeypatch.setattr(tv_module, "AndroidTVRemote", FakeRemote)
     monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0)
-    monkeypatch.setattr(tv_module, "SETTLE_SECONDS", 0)
     app.dependency_overrides[get_tv_remote] = lambda: TvRemote("192.0.2.10", "c.pem", "k.pem")
 
     resp = client.post("/smart-home/toggle", params={"item": "tv"})
@@ -63,7 +62,6 @@ def test_toggle_tv_passes_the_desired_state_through(client, monkeypatch, is_on, 
     FakeRemote.is_on, FakeRemote.connect_error, FakeRemote.connect_delay = is_on, None, 0
     monkeypatch.setattr(tv_module, "AndroidTVRemote", FakeRemote)
     monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0)
-    monkeypatch.setattr(tv_module, "SETTLE_SECONDS", 0)
     app.dependency_overrides[get_tv_remote] = lambda: TvRemote("192.0.2.10", "c.pem", "k.pem")
 
     resp = client.post("/smart-home/toggle", params={"item": "tv", "state": state})

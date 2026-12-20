@@ -65,10 +65,13 @@ class FakeRemote:
     connect_delay: float = 0
     instances: list["FakeRemote"] = []
     events: list[str] = []
+    ignored_presses: int = 0
 
     def __init__(self, client_name, certfile, keyfile, host):
         self.args = (client_name, certfile, keyfile, host)
         self.keys: list[tuple[str, str]] = []
+        self.callbacks = []
+        self.ignored = FakeRemote.ignored_presses
         self.disconnected = False
         FakeRemote.instances.append(self)
 
@@ -79,8 +82,19 @@ class FakeRemote:
         if FakeRemote.connect_error:
             raise FakeRemote.connect_error
 
+    def add_is_on_updated_callback(self, callback):
+        self.callbacks.append(callback)
+
     def send_key_command(self, key, direction):
         self.keys.append((key, direction))
+        if direction != "END_LONG":
+            return
+        if self.ignored:
+            self.ignored -= 1
+            return
+        self.is_on = not self.is_on
+        for callback in self.callbacks:
+            callback(self.is_on)
 
     def disconnect(self):
         FakeRemote.events.append("disconnect")

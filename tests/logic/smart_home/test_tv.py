@@ -17,9 +17,10 @@ def remote(monkeypatch):
     FakeRemote.is_on = False
     FakeRemote.connect_error = None
     FakeRemote.connect_delay = 0
+    FakeRemote.ignored_presses = 0
     monkeypatch.setattr(tv_module, "AndroidTVRemote", FakeRemote)
     monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0)
-    monkeypatch.setattr(tv_module, "SETTLE_SECONDS", 0)
+    monkeypatch.setattr(tv_module, "CONFIRM_TIMEOUT_SECONDS", 0.05)
     return FakeRemote
 
 
@@ -96,11 +97,12 @@ async def test_connection_failures_are_unavailable(remote, error):
 
 def test_hardware_timings_keep_their_calibrated_values():
     assert tv_module.PRESS_SECONDS == 0.2
-    assert tv_module.SETTLE_SECONDS == 1
+    assert tv_module.CONFIRM_TIMEOUT_SECONDS == 4
+    assert tv_module.MAX_PRESSES == 2
     assert tv_module.CONNECT_TIMEOUT_SECONDS == 5
 
 
-async def test_power_is_held_then_the_connection_settles(remote, monkeypatch):
+async def test_power_is_held_before_it_is_released(remote, monkeypatch):
     sleeps = []
     real_sleep = asyncio.sleep
 
@@ -110,11 +112,31 @@ async def test_power_is_held_then_the_connection_settles(remote, monkeypatch):
 
     monkeypatch.setattr(tv_module.asyncio, "sleep", spy)
     monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0.2)
-    monkeypatch.setattr(tv_module, "SETTLE_SECONDS", 1)
 
     await tv().toggle()
 
-    assert sleeps == [0.2, 1]
+    assert sleeps == [0.2]
+
+
+async def test_an_ignored_press_is_repeated_until_the_tv_changes(remote):
+    remote.is_on = False
+    remote.ignored_presses = 1
+
+    result = await tv().toggle()
+
+    assert result.state == "on"
+    assert len(remote.instances[0].keys) == 4
+
+
+async def test_a_tv_that_keeps_ignoring_power_is_unavailable(remote):
+    remote.is_on = False
+    remote.ignored_presses = 5
+
+    with pytest.raises(DeviceUnavailable, match="did not turn on"):
+        await tv().toggle()
+
+    assert len(remote.instances[0].keys) == 4
+    assert remote.instances[0].disconnected
 
 
 async def test_a_connection_that_hangs_times_out(remote, monkeypatch):

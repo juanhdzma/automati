@@ -20,13 +20,17 @@ class FakeClient:
         await asyncio.sleep(0)
         state = self._states.pop(0) if len(self._states) > 1 else self._states[0]
         self.calls.append(("get_state", device.dev_id))
-        if state == "unavailable" or device.dev_id in self._unavailable:
-            raise DeviceUnavailable(f"'{device.label}' no responde")
+        self._raise_if_offline(device, state)
         return state
 
     async def set_power(self, device, on: bool) -> None:
         await asyncio.sleep(0)
+        self._raise_if_offline(device, self._states[0])
         self.calls.append(("set_power", device.dev_id, on))
+
+    def _raise_if_offline(self, device, state: str) -> None:
+        if state == "unavailable" or device.dev_id in self._unavailable:
+            raise DeviceUnavailable(f"'{device.label}' no responde")
 
 
 class FakeOutlet:

@@ -76,6 +76,7 @@ def test_openapi_documents_responses_and_errors(client):
     assert {"200", "422", "503"} <= set(paths["/smart-home/toggle"]["post"]["responses"])
     assert {"200", "422", "503"} <= set(paths["/smart-home/timer"]["post"]["responses"])
     assert {"200", "422", "502"} <= set(paths["/telegram/message"]["post"]["responses"])
+    assert schemas["State"]["enum"] == ["on", "off", "open", "closed"]
     assert set(schemas["ToggleResponse"]["properties"]) == {
         "item", "label", "previous_state", "state"
     }

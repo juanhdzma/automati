@@ -10,11 +10,13 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class ToggleResult:
     label: str
-    previous_state: str
+    previous_state: str | None
     state: str
 
 
-async def _apply(client: TuyaClient, device: Device, on: bool, previous: str) -> ToggleResult:
+async def _apply(
+    client: TuyaClient, device: Device, on: bool, previous: str | None
+) -> ToggleResult:
     await client.set_power(device, on)
 
     active_state, inactive_state = STATES[device.kind]
@@ -36,8 +38,7 @@ async def _apply(client: TuyaClient, device: Device, on: bool, previous: str) ->
 
 async def set_power(client: TuyaClient, device: Device, on: bool) -> ToggleResult:
     async with client.lock(device):
-        previous = await client.get_state(device)
-        return await _apply(client, device, on, previous)
+        return await _apply(client, device, on, previous=None)
 
 
 async def toggle(client: TuyaClient, device: Device) -> ToggleResult:

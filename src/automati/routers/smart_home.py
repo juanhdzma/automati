@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from ..logic.smart_home import service
 from ..logic.smart_home.client import TuyaClient
-from ..logic.smart_home.devices import ITEMS, TIMER_ITEMS
+from ..logic.smart_home.devices import ITEMS, TIMER_ITEMS, State
 from ..logic.smart_home.schedule import MAX_TIMER_SECONDS, start_timer
 from ..logic.smart_home.store import TimerStore
 from ..logic.smart_home.tv import TvRemote
@@ -18,16 +18,16 @@ TimerItem = Enum("TimerItem", {k: k for k in TIMER_ITEMS}, type=str)
 
 
 class ToggleResponse(BaseModel):
-    item: str
+    item: Item
     label: str
-    previous_state: str
-    state: str
+    previous_state: State
+    state: State
 
 
 class TimerResponse(BaseModel):
-    item: str
+    item: TimerItem
     label: str
-    state: str
+    state: State
     off_in_seconds: int
 
 

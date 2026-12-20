@@ -40,12 +40,13 @@ async def test_unavailable_device_gets_no_command():
     assert [c for c in client.calls if c[0] == "set_power"] == []
 
 
-async def test_set_power_reports_the_previous_state():
-    client = FakeClient(["off"])
+async def test_set_power_sends_the_command_without_reading_the_state():
+    client = FakeClient(["on"])
 
-    result = await toggle_logic.set_power(client, LIGHT, on=True)
+    result = await toggle_logic.set_power(client, LIGHT, on=False)
 
-    assert (result.previous_state, result.state) == ("off", "on")
+    assert client.calls == [("set_power", LIGHT.dev_id, False)]
+    assert (result.previous_state, result.state) == (None, "off")
 
 
 async def test_concurrent_toggles_of_one_device_run_one_after_the_other():

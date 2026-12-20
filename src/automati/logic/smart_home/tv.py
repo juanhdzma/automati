@@ -44,7 +44,7 @@ class TvRemote:
             raise DeviceUnavailable(
                 f"'{TV_LABEL}' no esta emparejada: correr python -m automati.logic.smart_home.pair_tv"
             ) from None
-        except (CannotConnect, ConnectionClosed, TimeoutError) as exc:
+        except (CannotConnect, ConnectionClosed, TimeoutError, OSError) as exc:
             raise DeviceUnavailable(f"'{TV_LABEL}' no responde: {type(exc).__name__}") from None
         finally:
             remote.disconnect()

@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -91,7 +92,7 @@ async def telegram_error(request: Request, exc: TelegramError) -> JSONResponse:
 
 
 class HealthResponse(BaseModel):
-    status: str
+    status: Literal["ok"]
 
 
 @app.get("/health", response_model=HealthResponse)

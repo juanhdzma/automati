@@ -50,7 +50,10 @@ async def test_unpaired_tv_is_unavailable_and_gets_no_key(remote):
     assert remote.instances[0].disconnected
 
 
-@pytest.mark.parametrize("error", [CannotConnect(), ConnectionClosed(), TimeoutError()])
+@pytest.mark.parametrize(
+    "error",
+    [CannotConnect(), ConnectionClosed(), TimeoutError(), ConnectionRefusedError(), FileNotFoundError()],
+)
 async def test_connection_failures_are_unavailable(remote, error):
     remote.connect_error = error
 

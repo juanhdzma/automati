@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 
 import pytest
 
@@ -49,6 +50,20 @@ async def test_start_timer_rejects_items_that_are_not_switches(tmp_path):
 
     assert client.calls == []
     assert store.pending() == []
+
+
+async def test_a_failing_store_switches_the_device_back_off(tmp_path):
+    store, client = _store(tmp_path), FakeClient(["off"])
+    store.close()
+
+    with pytest.raises(sqlite3.ProgrammingError):
+        await schedule.start_timer(client, store, "fan", seconds=60, clock=lambda: NOW)
+
+    fan = DEVICES["fan"].dev_id
+    assert [c for c in client.calls if c[0] == "set_power"] == [
+        ("set_power", fan, True),
+        ("set_power", fan, False),
+    ]
 
 
 async def test_run_due_turns_off_a_due_timer(tmp_path):

@@ -26,8 +26,14 @@ async def start_timer(
 ) -> ToggleResult:
     if item not in TIMER_ITEMS:
         raise UnsupportedTimerItem(item)
-    result = await set_power(client, DEVICES[item], on=True)
-    store.add(item=item, seconds=seconds, now=clock())
+    device = DEVICES[item]
+    result = await set_power(client, device, on=True)
+    try:
+        store.add(item=item, seconds=seconds, now=clock())
+    except Exception:
+        logger.exception("No se pudo guardar el timer, se apaga el device", extra={"item": item})
+        await set_power(client, device, on=False)
+        raise
     return result
 
 

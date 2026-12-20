@@ -1,12 +1,21 @@
 import os
 from dataclasses import dataclass
 
-TUYA_KEYS = {
-    "fan": "TUYA_KEY_FAN",
-    "light": "TUYA_KEY_LIGHT",
-    "curtain": "TUYA_KEY_CURTAIN",
-}
-REQUIRED = (*TUYA_KEYS.values(), "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
+from .logic.smart_home.devices import DEVICES
+
+DEFAULT_DB_PATH = "/data/automati.db"
+REQUIRED = (
+    *(device.key_env for device in DEVICES.values()),
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
+)
+
+
+@dataclass(frozen=True)
+class TvSettings:
+    host: str | None
+    certfile: str
+    keyfile: str
 
 
 @dataclass(frozen=True)
@@ -15,9 +24,20 @@ class Settings:
     telegram_bot_token: str
     telegram_chat_id: str
     db_path: str
-    tv_host: str | None
-    tv_certfile: str
-    tv_keyfile: str
+    tv: TvSettings
+
+
+def load_db_path() -> str:
+    return os.getenv("DB_PATH", DEFAULT_DB_PATH)
+
+
+def load_tv_settings() -> TvSettings:
+    data_dir = os.path.dirname(load_db_path())
+    return TvSettings(
+        host=os.getenv("TV_HOST") or None,
+        certfile=os.path.join(data_dir, "tv-cert.pem"),
+        keyfile=os.path.join(data_dir, "tv-key.pem"),
+    )
 
 
 def load_settings() -> Settings:
@@ -27,14 +47,10 @@ def load_settings() -> Settings:
     if missing:
         raise RuntimeError(f"Faltan variables de entorno: {', '.join(missing)}")
 
-    db_path = os.getenv("DB_PATH", "/data/automati.db")
-    data_dir = os.path.dirname(db_path)
     return Settings(
-        tuya_keys={item: env[name] for item, name in TUYA_KEYS.items()},
+        tuya_keys={item: env[device.key_env] for item, device in DEVICES.items()},
         telegram_bot_token=env["TELEGRAM_BOT_TOKEN"],
         telegram_chat_id=env["TELEGRAM_CHAT_ID"],
-        db_path=db_path,
-        tv_host=os.getenv("TV_HOST") or None,
-        tv_certfile=os.path.join(data_dir, "tv-cert.pem"),
-        tv_keyfile=os.path.join(data_dir, "tv-key.pem"),
+        db_path=load_db_path(),
+        tv=load_tv_settings(),
     )

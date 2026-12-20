@@ -1,12 +1,10 @@
 import logging
 from dataclasses import dataclass
 
-from .client import DeviceUnavailable, TuyaClient
-from .devices import Device
+from .client import TuyaClient
+from .devices import STATES, Device
 
 logger = logging.getLogger(__name__)
-
-STATES = {"switch": ("on", "off"), "cover": ("open", "closed")}
 
 
 @dataclass(frozen=True)
@@ -16,14 +14,7 @@ class ToggleResult:
     state: str
 
 
-async def set_power(
-    client: TuyaClient,
-    device: Device,
-    on: bool,
-    previous: str | None = None,
-) -> ToggleResult:
-    if previous is None:
-        previous = await client.get_state(device)
+async def _apply(client: TuyaClient, device: Device, on: bool, previous: str) -> ToggleResult:
     await client.set_power(device, on)
 
     active_state, inactive_state = STATES[device.kind]
@@ -43,7 +34,14 @@ async def set_power(
     return result
 
 
+async def set_power(client: TuyaClient, device: Device, on: bool) -> ToggleResult:
+    async with client.lock(device):
+        previous = await client.get_state(device)
+        return await _apply(client, device, on, previous)
+
+
 async def toggle(client: TuyaClient, device: Device) -> ToggleResult:
-    state = await client.get_state(device)
-    active_state, _ = STATES[device.kind]
-    return await set_power(client, device, on=state != active_state, previous=state)
+    async with client.lock(device):
+        state = await client.get_state(device)
+        active_state, _ = STATES[device.kind]
+        return await _apply(client, device, on=state != active_state, previous=state)

@@ -1,20 +1,34 @@
 from enum import Enum
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel
 
-from ..logic.smart_home import toggle as toggle_logic
+from ..logic.smart_home import service
 from ..logic.smart_home.client import TuyaClient
-from ..logic.smart_home.devices import DEVICES
-from ..logic.smart_home.schedule import start_timer
+from ..logic.smart_home.devices import ITEMS, TIMER_ITEMS
+from ..logic.smart_home.schedule import MAX_TIMER_SECONDS, start_timer
 from ..logic.smart_home.store import TimerStore
 from ..logic.smart_home.tv import TvRemote
+from .errors import DEVICE_UNAVAILABLE
 
 router = APIRouter(prefix="/smart-home", tags=["smart-home"])
 
-Item = Enum("Item", {k: k for k in [*DEVICES, "tv"]}, type=str)
-TimerItem = Enum(
-    "TimerItem", {k: k for k, d in DEVICES.items() if d.kind == "switch"}, type=str
-)
+Item = Enum("Item", {k: k for k in ITEMS}, type=str)
+TimerItem = Enum("TimerItem", {k: k for k in TIMER_ITEMS}, type=str)
+
+
+class ToggleResponse(BaseModel):
+    item: str
+    label: str
+    previous_state: str
+    state: str
+
+
+class TimerResponse(BaseModel):
+    item: str
+    label: str
+    state: str
+    off_in_seconds: int
 
 
 def get_device_client(request: Request) -> TuyaClient:
@@ -29,39 +43,36 @@ def get_timer_store(request: Request) -> TimerStore:
     return request.app.state.timer_store
 
 
-@router.post("/toggle")
+@router.post("/toggle", response_model=ToggleResponse, responses=DEVICE_UNAVAILABLE)
 async def toggle_item(
     item: Item,
     client: TuyaClient = Depends(get_device_client),
     tv_remote: TvRemote = Depends(get_tv_remote),
-) -> dict[str, str]:
+) -> ToggleResponse:
     """Invierte el estado de un device: `POST /smart-home/toggle?item=light`."""
-    if item.value == "tv":
-        result = await tv_remote.toggle()
-    else:
-        result = await toggle_logic.toggle(client, DEVICES[item.value])
+    result = await service.toggle_item(item.value, client, tv_remote)
 
-    return {
-        "item": item.value,
-        "label": result.label,
-        "previous_state": result.previous_state,
-        "state": result.state,
-    }
+    return ToggleResponse(
+        item=item.value,
+        label=result.label,
+        previous_state=result.previous_state,
+        state=result.state,
+    )
 
 
-@router.post("/timer")
+@router.post("/timer", response_model=TimerResponse, responses=DEVICE_UNAVAILABLE)
 async def timer_item(
     item: TimerItem,
-    seconds: int = Query(gt=0, le=86400, description="Cuanto tiempo queda prendido"),
+    seconds: int = Query(gt=0, le=MAX_TIMER_SECONDS, description="Cuanto tiempo queda prendido"),
     client: TuyaClient = Depends(get_device_client),
     store: TimerStore = Depends(get_timer_store),
-) -> dict[str, str | int]:
+) -> TimerResponse:
     """Prende un device y lo apaga solo despues: `POST /smart-home/timer?item=fan&seconds=1800`."""
     result = await start_timer(client, store, item.value, seconds)
 
-    return {
-        "item": item.value,
-        "label": result.label,
-        "state": result.state,
-        "off_in_seconds": seconds,
-    }
+    return TimerResponse(
+        item=item.value,
+        label=result.label,
+        state=result.state,
+        off_in_seconds=seconds,
+    )

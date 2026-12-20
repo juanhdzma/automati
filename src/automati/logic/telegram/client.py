@@ -4,9 +4,17 @@ import httpx2
 
 logger = logging.getLogger(__name__)
 
+MAX_MESSAGE_LENGTH = 4096
+
 
 class TelegramError(Exception):
     pass
+
+
+def build_http_client(bot_token: str) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(
+        base_url=f"https://api.telegram.org/bot{bot_token}", timeout=15.0
+    )
 
 
 class TelegramClient:
@@ -23,8 +31,15 @@ class TelegramClient:
             # El mensaje de httpx2 trae la URL, que lleva el token del bot: no se propaga.
             raise TelegramError(type(exc).__name__) from None
         if not resp.is_success:
-            raise TelegramError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+            logger.warning(
+                "Telegram rechazo el mensaje",
+                extra={"status": resp.status_code, "body": resp.text[:200]},
+            )
+            raise TelegramError(f"HTTP {resp.status_code}")
 
-        message_id = resp.json()["result"]["message_id"]
+        try:
+            message_id = resp.json()["result"]["message_id"]
+        except (ValueError, KeyError, TypeError):
+            raise TelegramError("respuesta inesperada") from None
         logger.info("Mensaje enviado a Telegram", extra={"message_id": message_id})
         return message_id

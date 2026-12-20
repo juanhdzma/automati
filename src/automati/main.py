@@ -1,24 +1,43 @@
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
 
-import httpx2
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from .config import load_settings
 from .logic.smart_home.client import TuyaClient
+from .logic.smart_home.errors import DeviceUnavailable
 from .logic.smart_home.schedule import runner
 from .logic.smart_home.store import TimerStore
-from .logic.smart_home.toggle import DeviceUnavailable
 from .logic.smart_home.tv import TvRemote
-from .logic.telegram.client import TelegramClient, TelegramError
+from .logic.telegram.client import TelegramClient, TelegramError, build_http_client
 from .routers import smart_home, telegram
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
-)
+_STANDARD_RECORD_FIELDS = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "time": self.formatTime(record),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        payload.update(
+            {k: v for k, v in record.__dict__.items() if k not in _STANDARD_RECORD_FIELDS}
+        )
+        if record.exc_info:
+            payload["exc_info"] = self.formatException(record.exc_info)
+        return json.dumps(payload, default=str)
+
+
+_handler = logging.StreamHandler()
+_handler.setFormatter(JsonFormatter())
+logging.basicConfig(level=logging.INFO, handlers=[_handler])
 # httpx2 loguea cada URL en INFO y la de Telegram lleva el token del bot.
 logging.getLogger("httpx2").setLevel(logging.WARNING)
 
@@ -28,15 +47,12 @@ async def lifespan(app: FastAPI):
     settings = load_settings()
     store = TimerStore(settings.db_path)
 
-    async with httpx2.AsyncClient(
-        base_url=f"https://api.telegram.org/bot{settings.telegram_bot_token}",
-        timeout=15.0,
-    ) as telegram_http:
+    async with build_http_client(settings.telegram_bot_token) as telegram_http:
         client = TuyaClient(settings.tuya_keys)
         app.state.device_client = client
         app.state.timer_store = store
         app.state.tv_remote = TvRemote(
-            settings.tv_host, settings.tv_certfile, settings.tv_keyfile
+            settings.tv.host, settings.tv.certfile, settings.tv.keyfile
         )
         app.state.telegram_client = TelegramClient(
             telegram_http, settings.telegram_chat_id
@@ -74,7 +90,11 @@ async def telegram_error(request: Request, exc: TelegramError) -> JSONResponse:
     )
 
 
-@app.get("/health")
-async def health() -> dict[str, str]:
+class HealthResponse(BaseModel):
+    status: str
+
+
+@app.get("/health", response_model=HealthResponse)
+async def health() -> HealthResponse:
     """Healthcheck del container. No toca devices a proposito."""
-    return {"status": "ok"}
+    return HealthResponse(status="ok")

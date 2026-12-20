@@ -1,0 +1,95 @@
+import asyncio
+
+from automati.logic.smart_home.errors import DeviceUnavailable
+from automati.logic.telegram.client import TelegramError
+
+
+class FakeClient:
+    """Tuya client double. The last state in `states` repeats once the list runs out."""
+
+    def __init__(self, states: list[str], unavailable: set[str] | None = None):
+        self._states = list(states)
+        self._unavailable = unavailable or set()
+        self._lock = asyncio.Lock()
+        self.calls: list[tuple] = []
+
+    def lock(self, device) -> asyncio.Lock:
+        return self._lock
+
+    async def get_state(self, device) -> str:
+        await asyncio.sleep(0)
+        state = self._states.pop(0) if len(self._states) > 1 else self._states[0]
+        self.calls.append(("get_state", device.dev_id))
+        if state == "unavailable" or device.dev_id in self._unavailable:
+            raise DeviceUnavailable(f"'{device.label}' no responde")
+        return state
+
+    async def set_power(self, device, on: bool) -> None:
+        await asyncio.sleep(0)
+        self.calls.append(("set_power", device.dev_id, on))
+
+
+class FakeOutlet:
+    response: dict = {}
+    instances: list["FakeOutlet"] = []
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+        self.calls: list[tuple] = []
+        self.closed = False
+        FakeOutlet.instances.append(self)
+
+    def status(self):
+        self.calls.append(("status",))
+        return FakeOutlet.response
+
+    def set_status(self, on):
+        self.calls.append(("set_status", on))
+        return FakeOutlet.response
+
+    def set_value(self, index, value):
+        self.calls.append(("set_value", index, value))
+        return FakeOutlet.response
+
+    def close(self):
+        self.closed = True
+
+
+class FakeRemote:
+    is_on: bool = False
+    connect_error: Exception | None = None
+    connect_delay: float = 0
+    instances: list["FakeRemote"] = []
+    events: list[str] = []
+
+    def __init__(self, client_name, certfile, keyfile, host):
+        self.args = (client_name, certfile, keyfile, host)
+        self.keys: list[tuple[str, str]] = []
+        self.disconnected = False
+        FakeRemote.instances.append(self)
+
+    async def async_connect(self):
+        FakeRemote.events.append("connect")
+        if FakeRemote.connect_delay:
+            await asyncio.sleep(FakeRemote.connect_delay)
+        if FakeRemote.connect_error:
+            raise FakeRemote.connect_error
+
+    def send_key_command(self, key, direction):
+        self.keys.append((key, direction))
+
+    def disconnect(self):
+        FakeRemote.events.append("disconnect")
+        self.disconnected = True
+
+
+class FakeTelegram:
+    def __init__(self, error: TelegramError | None = None):
+        self.error = error
+        self.sent: list[str] = []
+
+    async def send_message(self, text: str) -> int:
+        if self.error:
+            raise self.error
+        self.sent.append(text)
+        return 7

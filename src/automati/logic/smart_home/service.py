@@ -1,6 +1,6 @@
 from .client import TuyaClient
-from .devices import DEVICES, TV_ITEM, State
-from .toggle import ToggleResult, toggle
+from .devices import DEVICES, TV_ITEM, State, ToggleResult
+from .toggle import toggle
 from .tv import TvRemote
 
 

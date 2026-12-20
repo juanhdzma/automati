@@ -1,9 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from automati.main import app
+from automati.main import app, create_app
 from fakes import FakeClient
 from automati.routers.smart_home import get_device_client
+from conftest import API_KEY
 
 PHONE = "192.168.78.10"
 PROXY = "172.21.0.7"
@@ -68,7 +69,7 @@ def test_a_malformed_x_real_ip_is_rejected(trusted_env):
 
 
 def test_the_key_still_works_from_anywhere(trusted_env):
-    resp = call("192.168.78.99", {"X-API-Key": "test-api-key-0123456789"})
+    resp = call("192.168.78.99", {"X-API-Key": API_KEY})
 
     assert resp.status_code == 200
 
@@ -78,3 +79,48 @@ def test_the_allowlist_is_empty_by_default(env):
 
     assert call(PHONE, WIDGET).status_code == 401
     app.dependency_overrides.clear()
+
+
+def test_a_trusted_widget_can_start_a_timer(trusted_env):
+    resp = call(PHONE, WIDGET, path="/smart-home/timer", params={"item": "fan", "seconds": 60})
+
+    assert resp.status_code == 200
+    assert resp.json()["off_in_seconds"] == 60
+
+
+def host_call(host, headers=None, path="/smart-home/toggle", params=None, method="POST"):
+    rebinding_app = create_app()
+    rebinding_app.dependency_overrides[get_device_client] = lambda: FakeClient(["off"])
+    with TestClient(rebinding_app, base_url=f"http://{host}", client=(PHONE, 5000)) as c:
+        return c.request(
+            method, path, params=params or {"item": "fan"}, headers=headers or WIDGET
+        )
+
+
+def test_a_host_outside_allowed_hosts_is_refused_before_auth(trusted_env, monkeypatch):
+    monkeypatch.setenv("ALLOWED_HOSTS", "automati.lan")
+
+    resp = host_call("evil.example")
+
+    assert resp.status_code == 400
+    assert resp.text == "Invalid host header"
+
+
+def test_a_host_in_allowed_hosts_goes_through(trusted_env, monkeypatch):
+    monkeypatch.setenv("ALLOWED_HOSTS", "automati.lan")
+
+    assert host_call("automati.lan").status_code == 200
+    assert host_call("automati.lan:8000").status_code == 200
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
+def test_the_healthcheck_host_is_always_allowed(trusted_env, monkeypatch, host):
+    monkeypatch.setenv("ALLOWED_HOSTS", "automati.lan")
+
+    assert host_call(host, path="/health", params={"x": "1"}, method="GET").status_code == 200
+
+
+def test_any_host_is_accepted_when_allowed_hosts_is_unset(trusted_env, monkeypatch):
+    monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
+
+    assert host_call("evil.example").status_code == 200

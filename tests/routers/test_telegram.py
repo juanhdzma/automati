@@ -1,5 +1,5 @@
 from automati.logic.telegram.client import TelegramError
-from automati.main import app
+from automati.main import MAX_BODY_BYTES, app
 from automati.routers.telegram import get_telegram_client
 from fakes import FakeTelegram
 
@@ -43,3 +43,11 @@ def test_telegram_failure_is_502(client):
 
     assert resp.status_code == 502
     assert resp.json() == {"detail": "Telegram did not respond: ConnectError"}
+
+
+def test_a_body_over_the_limit_is_413(client):
+    app.dependency_overrides[get_telegram_client] = lambda: FakeTelegram()
+
+    resp = client.post("/telegram/message", json={"text": "a" * (MAX_BODY_BYTES + 1)})
+
+    assert resp.status_code == 413

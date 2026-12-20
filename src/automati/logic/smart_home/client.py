@@ -10,10 +10,16 @@ from .errors import DeviceUnavailable
 
 logger = logging.getLogger(__name__)
 
+SWITCH_DPS = "1"
+COVER_POSITION_DPS = "3"
+CONNECTION_TIMEOUT_SECONDS = 3
+CONNECTION_RETRY_LIMIT = 1
+CONNECTION_RETRY_DELAY_SECONDS = 1
+
 
 class TuyaClient:
     def __init__(self, keys: dict[str, str]) -> None:
-        self._keys = {DEVICES[item].dev_id: key for item, key in keys.items()}
+        self._keys = keys
         self._locks = {device.dev_id: asyncio.Lock() for device in DEVICES.values()}
 
     def lock(self, device: Device) -> asyncio.Lock:
@@ -23,9 +29,9 @@ class TuyaClient:
         response = await asyncio.to_thread(self._run, device, lambda d: d.status())
         try:
             if device.kind is Kind.COVER:
-                active = response["dps"]["3"] > 0
+                active = response["dps"][COVER_POSITION_DPS] > 0
             else:
-                active = bool(response["dps"]["1"])
+                active = bool(response["dps"][SWITCH_DPS])
         except (KeyError, TypeError):
             raise DeviceUnavailable(f"'{device.label}' answered something unexpected") from None
         active_state, inactive_state = STATES[device.kind]
@@ -46,9 +52,9 @@ class TuyaClient:
             address=device.ip,
             local_key=self._keys[device.dev_id],
             version=device.version,
-            connection_timeout=3,
-            connection_retry_limit=1,
-            connection_retry_delay=1,
+            connection_timeout=CONNECTION_TIMEOUT_SECONDS,
+            connection_retry_limit=CONNECTION_RETRY_LIMIT,
+            connection_retry_delay=CONNECTION_RETRY_DELAY_SECONDS,
         )
         try:
             response = command(tuya)

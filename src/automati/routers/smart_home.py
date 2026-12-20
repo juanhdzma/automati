@@ -9,15 +9,8 @@ from ..logic.smart_home.devices import ITEMS, TIMER_ITEMS, State
 from ..logic.smart_home.schedule import MAX_TIMER_SECONDS, start_timer
 from ..logic.smart_home.store import TimerStore
 from ..logic.smart_home.tv import TvRemote
-from .auth import require_api_key
-from .errors import COMMON_ERRORS, DEVICE_UNAVAILABLE
 
-router = APIRouter(
-    prefix="/smart-home",
-    tags=["smart-home"],
-    dependencies=[Depends(require_api_key)],
-    responses=COMMON_ERRORS,
-)
+router = APIRouter(prefix="/smart-home", tags=["smart-home"])
 
 Item = Enum("Item", {k: k for k in ITEMS}, type=str)
 TimerItem = Enum("TimerItem", {k: k for k in TIMER_ITEMS}, type=str)
@@ -49,7 +42,7 @@ def get_timer_store(request: Request) -> TimerStore:
     return request.app.state.timer_store
 
 
-@router.post("/toggle", response_model=ToggleResponse, responses=DEVICE_UNAVAILABLE)
+@router.post("/toggle", response_model=ToggleResponse)
 async def toggle_item(
     item: Item,
     state: State | None = Query(
@@ -69,7 +62,7 @@ async def toggle_item(
     )
 
 
-@router.post("/timer", response_model=TimerResponse, responses=DEVICE_UNAVAILABLE)
+@router.post("/timer", response_model=TimerResponse)
 async def timer_item(
     item: TimerItem,
     seconds: int = Query(gt=0, le=MAX_TIMER_SECONDS, description="How long it stays on, in seconds"),

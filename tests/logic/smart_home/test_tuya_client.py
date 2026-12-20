@@ -6,7 +6,7 @@ from automati.logic.smart_home.devices import DEVICES
 from automati.logic.smart_home.errors import DeviceUnavailable
 from fakes import FakeOutlet
 
-KEYS = {"fan": "fake-fan-key", "light": "fake-light-key", "curtain": "fake-curtain-key"}
+KEYS = {device.dev_id: f"fake-{item}-key" for item, device in DEVICES.items()}
 
 
 @pytest.fixture

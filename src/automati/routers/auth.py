@@ -2,37 +2,39 @@ import ipaddress
 import logging
 import secrets
 
-from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from fastapi.security import APIKeyHeader
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
-API_KEY_HEADER = "x-api-key"
-CLIENT_HEADER = "x-client"
-CLIENT_HEADER_VALUE = "widget"
-REAL_IP_HEADER = "x-real-ip"
+API_KEY_HEADER = b"x-api-key"
+CLIENT_HEADER = b"x-client"
+CLIENT_HEADER_VALUE = b"widget"
+REAL_IP_HEADER = b"x-real-ip"
 OPEN_PATHS = {"/health"}
 TRUSTED_CLIENT_PREFIX = "/smart-home/"
 UNAUTHORIZED_DETAIL = "Invalid or missing API key"
 
-api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+USED_HEADERS = {API_KEY_HEADER, CLIENT_HEADER, REAL_IP_HEADER}
 
 
-def _headers(scope: Scope) -> dict[str, str]:
-    return {name.decode().lower(): value.decode() for name, value in scope["headers"]}
+def _headers(scope: Scope) -> dict[bytes, bytes]:
+    """Only the headers auth needs, as raw bytes: decoding the rest would turn a header that is
+    not UTF-8 into a 500 before the key is even checked."""
+    return {
+        name.lower(): value for name, value in scope["headers"] if name.lower() in USED_HEADERS
+    }
 
 
-def is_valid_key(key: str | None, expected: str) -> bool:
-    return key is not None and secrets.compare_digest(key.encode(), expected.encode())
+def is_valid_key(key: bytes | None, expected: str) -> bool:
+    return key is not None and secrets.compare_digest(key, expected.encode())
 
 
 def _contains(networks, ip) -> bool:
     return any(ip in network for network in networks)
 
 
-def client_ip(scope: Scope, headers: dict[str, str]):
+def client_ip(scope: Scope, headers: dict[bytes, bytes]):
     """The peer address, or the one a trusted proxy reports in X-Real-IP (set by Nginx Proxy
     Manager from the TCP peer, never copied from the request)."""
     peer = scope.get("client")
@@ -41,13 +43,13 @@ def client_ip(scope: Scope, headers: dict[str, str]):
     try:
         ip = ipaddress.ip_address(peer[0])
         if _contains(scope["app"].state.trusted_proxies, ip) and REAL_IP_HEADER in headers:
-            ip = ipaddress.ip_address(headers[REAL_IP_HEADER])
+            ip = ipaddress.ip_address(headers[REAL_IP_HEADER].decode())
     except ValueError:
         return None
     return ip
 
 
-def is_trusted_client(scope: Scope, headers: dict[str, str]) -> bool:
+def is_trusted_client(scope: Scope, headers: dict[bytes, bytes]) -> bool:
     """Smart-home calls from an allowlisted address that send the fixed X-Client header, which
     is not a secret: it only forces a browser to preflight, so a web page open on that device
     cannot fire requests."""
@@ -64,11 +66,6 @@ def is_authorized(scope: Scope) -> bool:
     return is_valid_key(headers.get(API_KEY_HEADER), scope["app"].state.api_key) or (
         is_trusted_client(scope, headers)
     )
-
-
-def require_api_key(request: Request, key: str | None = Depends(api_key_header)) -> None:
-    if not is_authorized(request.scope):
-        raise HTTPException(status_code=401, detail=UNAUTHORIZED_DETAIL)
 
 
 class ApiKeyMiddleware:

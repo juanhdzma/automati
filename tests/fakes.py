@@ -1,7 +1,20 @@
 import asyncio
 
 from automati.logic.smart_home.errors import DeviceUnavailable
+from automati.logic.smart_home.store import Timer, TimerStore
 from automati.logic.telegram.client import TelegramError
+
+
+def get_timer(store: TimerStore, timer_id: str) -> Timer | None:
+    row = store._db.execute("SELECT * FROM timers WHERE id = ?", (timer_id,)).fetchone()
+    return Timer(**dict(row)) if row else None
+
+
+def pending_timers(store: TimerStore) -> list[Timer]:
+    rows = store._db.execute(
+        "SELECT * FROM timers WHERE status = 'pending' ORDER BY run_at"
+    ).fetchall()
+    return [Timer(**dict(row)) for row in rows]
 
 
 class FakeClient:

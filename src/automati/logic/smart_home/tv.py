@@ -3,9 +3,9 @@ import logging
 
 from androidtvremote2 import AndroidTVRemote, CannotConnect, ConnectionClosed, InvalidAuth
 
-from .devices import TV_LABEL, State
-from .errors import DeviceUnavailable, InvalidDesiredState
-from .toggle import ToggleResult
+from .devices import TV_LABEL, Kind, State, ToggleResult, resolve_target, validate_desired
+from .errors import DeviceUnavailable
+from .toggle import log_applied
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +24,7 @@ class TvRemote:
         self._lock = asyncio.Lock()
 
     async def toggle(self, desired: State | None = None) -> ToggleResult:
-        if desired not in (None, State.ON, State.OFF):
-            raise InvalidDesiredState(f"'{TV_LABEL}' accepts on or off, not {desired}")
+        validate_desired(Kind.SWITCH, TV_LABEL, desired)
         async with self._lock:
             return await self._press_power(desired)
 
@@ -37,7 +36,7 @@ class TvRemote:
             async with asyncio.timeout(CONNECT_TIMEOUT_SECONDS):
                 await remote.async_connect()
             current = self._read_state(remote)
-            target = desired or (State.OFF if current == State.ON else State.ON)
+            target = resolve_target(Kind.SWITCH, TV_LABEL, current, desired)
             if target != current:
                 await self._press_until(remote, target)
         except InvalidAuth:
@@ -52,14 +51,7 @@ class TvRemote:
             remote.disconnect()
 
         result = ToggleResult(label=TV_LABEL, previous_state=current, state=target)
-        logger.info(
-            "Device applied",
-            extra={
-                "host": self._host,
-                "previous_state": result.previous_state,
-                "state": result.state,
-            },
-        )
+        log_applied(result, host=self._host)
         return result
 
     async def _press_until(self, remote: AndroidTVRemote, target: State) -> None:

@@ -74,10 +74,10 @@ async def test_unavailable_device_gets_no_command():
     assert [c for c in client.calls if c[0] == "set_power"] == []
 
 
-async def test_set_power_sends_the_command_without_reading_the_state():
+async def test_set_power_locked_sends_the_command_without_reading_the_state():
     client = FakeClient(["on"])
 
-    result = await toggle_logic.set_power(client, LIGHT, on=False)
+    result = await toggle_logic.set_power_locked(client, LIGHT, on=False)
 
     assert client.calls == [("set_power", LIGHT.dev_id, False)]
     assert (result.previous_state, result.state) == (None, "off")
@@ -87,7 +87,7 @@ async def test_a_timer_off_waits_for_a_manual_toggle_on_the_same_device():
     client = FakeClient(["off"])
 
     await asyncio.gather(
-        toggle_logic.toggle(client, LIGHT), toggle_logic.set_power(client, LIGHT, on=False)
+        toggle_logic.toggle(client, LIGHT), toggle_logic.set_power_locked(client, LIGHT, on=False)
     )
 
     assert client.calls == [

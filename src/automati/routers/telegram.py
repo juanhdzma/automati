@@ -2,15 +2,8 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from ..logic.telegram.client import MAX_MESSAGE_LENGTH, TelegramClient
-from .auth import require_api_key
-from .errors import COMMON_ERRORS, TELEGRAM_FAILED
 
-router = APIRouter(
-    prefix="/telegram",
-    tags=["telegram"],
-    dependencies=[Depends(require_api_key)],
-    responses=COMMON_ERRORS,
-)
+router = APIRouter(prefix="/telegram", tags=["telegram"])
 
 
 class Message(BaseModel):
@@ -25,7 +18,7 @@ def get_telegram_client(request: Request) -> TelegramClient:
     return request.app.state.telegram_client
 
 
-@router.post("/message", response_model=MessageResponse, responses=TELEGRAM_FAILED)
+@router.post("/message", response_model=MessageResponse)
 async def send_message(
     message: Message,
     client: TelegramClient = Depends(get_telegram_client),

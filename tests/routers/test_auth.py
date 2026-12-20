@@ -8,7 +8,9 @@ from automati.main import app
 from automati.routers import smart_home
 from automati.routers.auth import ApiKeyMiddleware
 from fastapi import FastAPI
+from automati.routers import telegram
 from conftest import API_KEY
+from fakes import pending_timers
 
 PROTECTED = [
     ("/smart-home/toggle", {"item": "fan"}, None),
@@ -32,7 +34,7 @@ def test_a_rejected_request_never_reaches_the_device(client):
 
     client.post("/smart-home/timer", params={"item": "fan", "seconds": 60})
 
-    assert client.app.state.timer_store.pending() == []
+    assert pending_timers(client.app.state.timer_store) == []
 
 
 def test_the_right_key_is_accepted(client):
@@ -63,7 +65,7 @@ async def test_the_middleware_rejects_before_reading_the_body(caplog):
         "path": "/telegram/message",
         "headers": [(b"content-length", b"150000000")],
         "client": ("192.0.2.7", 5000),
-        "app": SimpleNamespace(state=SimpleNamespace(api_key="the-real-key-0123456789")),
+        "app": SimpleNamespace(state=SimpleNamespace(api_key=API_KEY)),
     }
 
     await ApiKeyMiddleware(downstream)(scope, receive, send)
@@ -107,12 +109,72 @@ def test_only_the_exact_health_path_is_open(env, path):
         assert anonymous.get(path).status_code == 401
 
 
-def test_the_router_dependency_also_rejects_on_its_own():
+def test_the_middleware_alone_protects_a_router_without_dependencies():
     isolated = FastAPI()
-    isolated.state.api_key = "the-real-key-0123456789"
+    isolated.state.api_key = API_KEY
+    isolated.add_middleware(ApiKeyMiddleware)
     isolated.include_router(smart_home.router)
 
     resp = TestClient(isolated).post("/smart-home/toggle", params={"item": "fan"})
 
     assert resp.status_code == 401
     assert resp.json() == {"detail": "Invalid or missing API key"}
+
+
+@pytest.mark.parametrize("router", [smart_home.router, telegram.router])
+def test_routers_do_not_check_the_key_a_second_time(router):
+    assert router.dependencies == []
+
+
+async def _run_middleware(scope):
+    reached = []
+    sent = []
+
+    async def downstream(scope, receive, send):
+        reached.append(True)
+
+    async def receive():
+        return {"type": "http.request"}
+
+    async def send(message):
+        sent.append(message)
+
+    await ApiKeyMiddleware(downstream)(scope, receive, send)
+    return reached, sent
+
+
+def _scope(headers, path="/smart-home/toggle"):
+    return {
+        "type": "http",
+        "path": path,
+        "headers": headers,
+        "client": ("192.0.2.7", 5000),
+        "app": SimpleNamespace(
+            state=SimpleNamespace(api_key=API_KEY, trusted_clients=(), trusted_proxies=())
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        [(b"x-client", b"caf\xe9")],
+        [(b"user-agent", b"\xff\xfe"), (b"x-api-key", b"wrong")],
+        [(b"x-api-key", b"\xe9" * 8)],
+        [(b"x-real-ip", b"\xe9")],
+    ],
+)
+async def test_a_header_that_is_not_utf8_is_a_401_not_a_crash(headers):
+    reached, sent = await _run_middleware(_scope(headers))
+
+    assert reached == []
+    assert sent[0]["status"] == 401
+
+
+async def test_non_utf8_headers_that_auth_ignores_do_not_break_a_valid_key():
+    headers = [(b"user-agent", b"\xff\xfe"), (b"x-api-key", API_KEY.encode())]
+
+    reached, sent = await _run_middleware(_scope(headers))
+
+    assert reached == [True]
+    assert sent == []

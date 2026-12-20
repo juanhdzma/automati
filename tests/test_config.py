@@ -1,8 +1,16 @@
-import pytest
-
 import ipaddress
 
-from automati.config import REQUIRED, load_settings, load_tv_settings, parse_networks
+import pytest
+
+from automati.config import (
+    REQUIRED,
+    load_allowed_hosts,
+    load_settings,
+    load_tv_settings,
+    parse_networks,
+)
+from automati.logic.smart_home.devices import DEVICES
+from conftest import API_KEY
 
 
 @pytest.mark.parametrize("name", REQUIRED)
@@ -20,24 +28,24 @@ def test_empty_variable_counts_as_missing(env, monkeypatch):
         load_settings()
 
 
-def test_the_api_key_needs_at_least_16_characters(env, monkeypatch):
-    monkeypatch.setenv("API_KEY", "k" * 15)
-    with pytest.raises(RuntimeError, match="at least 16"):
+def test_the_api_key_needs_at_least_32_characters(env, monkeypatch):
+    monkeypatch.setenv("API_KEY", "k" * 31)
+    with pytest.raises(RuntimeError, match="at least 32"):
         load_settings()
 
-    monkeypatch.setenv("API_KEY", "k" * 16)
-    assert load_settings().api_key == "k" * 16
+    monkeypatch.setenv("API_KEY", "k" * 32)
+    assert load_settings().api_key == "k" * 32
 
 
 def test_each_device_gets_its_own_key(env):
     settings = load_settings()
 
     assert settings.tuya_keys == {
-        "fan": "fake-fan-key",
-        "light": "fake-light-key",
-        "curtain": "fake-curtain-key",
+        DEVICES["fan"].dev_id: "fake-fan-key",
+        DEVICES["light"].dev_id: "fake-light-key",
+        DEVICES["curtain"].dev_id: "fake-curtain-key",
     }
-    assert settings.api_key == "test-api-key-0123456789"
+    assert settings.api_key == API_KEY
     assert settings.telegram_bot_token == "123:test-token"
     assert settings.telegram_chat_id == "42"
 
@@ -101,3 +109,19 @@ def test_an_invalid_trusted_network_is_refused(env, monkeypatch):
 
     with pytest.raises(RuntimeError, match="TRUSTED_PROXIES"):
         load_settings()
+
+
+def test_allowed_hosts_are_parsed_from_a_comma_separated_list(monkeypatch):
+    monkeypatch.setenv("ALLOWED_HOSTS", "automati.lan, 192.168.78.250,")
+
+    assert load_allowed_hosts() == ("automati.lan", "192.168.78.250")
+
+
+@pytest.mark.parametrize("value", [None, "", " , "])
+def test_allowed_hosts_are_empty_by_default(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
+    else:
+        monkeypatch.setenv("ALLOWED_HOSTS", value)
+
+    assert load_allowed_hosts() == ()

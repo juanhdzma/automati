@@ -1,4 +1,9 @@
-from automati.logic.smart_home.store import TimerStatus, TimerStore
+import sqlite3
+
+import pytest
+
+from automati.logic.smart_home.store import MIGRATIONS, TimerStatus, TimerStore
+from fakes import get_timer, pending_timers
 
 
 def _store(tmp_path) -> TimerStore:
@@ -16,7 +21,7 @@ def test_a_timer_survives_a_process_restart(tmp_path):
     timer = store.add(item="fan", seconds=1800, now=1000.0)
     store.close()
 
-    revived = _store(tmp_path).pending()
+    revived = pending_timers(_store(tmp_path))
 
     assert [(t.id, t.item, t.run_at) for t in revived] == [(timer.id, "fan", 2800.0)]
 
@@ -35,7 +40,7 @@ def test_due_and_pending_are_ordered_by_run_at(tmp_path):
     late = store.add(item="fan", seconds=900, now=1000.0)
     soon = store.add(item="light", seconds=60, now=1000.0)
 
-    assert [t.id for t in store.pending()] == [soon.id, late.id]
+    assert [t.id for t in pending_timers(store)] == [soon.id, late.id]
     assert [t.id for t in store.due(now=5000.0)] == [soon.id, late.id]
 
 
@@ -45,9 +50,9 @@ def test_mark_stores_status_and_detail(tmp_path):
 
     store.mark(timer.id, TimerStatus.FAILED, "DeviceUnavailable: no responde")
 
-    saved = store.get(timer.id)
+    saved = get_timer(store, timer.id)
     assert (saved.status, saved.detail) == ("failed", "DeviceUnavailable: no responde")
-    assert store.pending() == []
+    assert pending_timers(store) == []
     assert store.pending_count() == 0
 
 
@@ -58,9 +63,9 @@ def test_a_new_timer_supersedes_the_pending_one_of_the_same_item(tmp_path):
 
     second = store.add(item="fan", seconds=60, now=1100.0)
 
-    assert {t.id for t in store.pending()} == {second.id, other_item.id}
+    assert {t.id for t in pending_timers(store)} == {second.id, other_item.id}
     assert store.pending_count() == 2
-    replaced = store.get(first.id)
+    replaced = get_timer(store, first.id)
     assert (replaced.status, replaced.detail) == ("superseded", f"replaced by {second.id}")
 
 
@@ -74,6 +79,74 @@ def test_purge_removes_only_finished_timers_older_than_the_limit(tmp_path):
 
     assert store.purge_finished(run_before=2000.0) == 1
 
-    assert store.get(recent_done.id).status == "done"
-    assert store.get(old_pending.id).status == "pending"
+    assert get_timer(store, recent_done.id).status == "done"
+    assert get_timer(store, old_pending.id).status == "pending"
     assert store.purge_finished(run_before=2000.0) == 0
+
+
+def _user_version(store: TimerStore) -> int:
+    return store._db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def test_a_fresh_database_ends_at_the_latest_version(tmp_path):
+    store = _store(tmp_path)
+
+    assert _user_version(store) == len(MIGRATIONS)
+    indexes = store._db.execute("SELECT name FROM sqlite_master WHERE type = 'index'").fetchall()
+    assert "idx_timers_pending" in [row["name"] for row in indexes]
+
+
+def test_reopening_an_up_to_date_database_keeps_its_rows(tmp_path):
+    store = _store(tmp_path)
+    timer = store.add(item="fan", seconds=60, now=1000.0)
+    store.close()
+
+    reopened = _store(tmp_path)
+
+    assert _user_version(reopened) == len(MIGRATIONS)
+    assert [t.id for t in pending_timers(reopened)] == [timer.id]
+
+
+def test_a_database_with_the_old_unversioned_schema_migrates_keeping_its_rows(tmp_path):
+    path = str(tmp_path / "timers.db")
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        CREATE TABLE timers (
+            id TEXT PRIMARY KEY, item TEXT NOT NULL, run_at REAL NOT NULL,
+            created_at REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending', detail TEXT
+        );
+        CREATE INDEX idx_timers_pending ON timers (status, run_at);
+        INSERT INTO timers VALUES ('a', 'fan', 2000.0, 1000.0, 'pending', NULL);
+        INSERT INTO timers VALUES ('b', 'light', 1500.0, 1000.0, 'done', 'ok');
+        """
+    )
+    old.close()
+
+    store = TimerStore(path)
+
+    assert _user_version(store) == len(MIGRATIONS)
+    assert [(t.id, t.item, t.run_at, t.created_at) for t in pending_timers(store)] == [
+        ("a", "fan", 2000.0, 1000.0)
+    ]
+    done = get_timer(store, "b")
+    assert (done.status, done.detail) == ("done", "ok")
+    store.add(item="fan", seconds=10, now=3000.0)
+
+
+def test_the_database_rejects_an_unknown_status(tmp_path):
+    store = _store(tmp_path)
+    timer = store.add(item="fan", seconds=60, now=1000.0)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        store._db.execute("UPDATE timers SET status = 'bogus' WHERE id = ?", (timer.id,))
+
+
+def test_a_timer_read_back_has_a_typed_status(tmp_path):
+    store = _store(tmp_path)
+    timer = store.add(item="fan", seconds=60, now=1000.0)
+
+    [due] = store.due(now=2000.0)
+
+    assert due.id == timer.id
+    assert type(due.status) is TimerStatus

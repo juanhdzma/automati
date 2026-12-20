@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .errors import InvalidDesiredState
+
 
 class Kind(StrEnum):
     SWITCH = "switch"
@@ -15,6 +17,31 @@ class State(StrEnum):
 
 
 STATES = {Kind.SWITCH: (State.ON, State.OFF), Kind.COVER: (State.OPEN, State.CLOSED)}
+
+
+
+@dataclass(frozen=True)
+class ToggleResult:
+    label: str
+    previous_state: State | None
+    state: State
+
+
+def validate_desired(kind: Kind, label: str, desired: State | None) -> None:
+    active_state, inactive_state = STATES[kind]
+    if desired is not None and desired not in (active_state, inactive_state):
+        raise InvalidDesiredState(
+            f"'{label}' accepts {active_state} or {inactive_state}, not {desired}"
+        )
+
+
+def resolve_target(kind: Kind, label: str, current: State, desired: State | None) -> State:
+    validate_desired(kind, label, desired)
+    if desired is not None:
+        return desired
+    active_state, inactive_state = STATES[kind]
+    return inactive_state if current == active_state else active_state
+
 
 TV_ITEM = "tv"
 TV_LABEL = "TV"

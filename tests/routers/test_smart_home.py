@@ -5,7 +5,7 @@ from automati.logic.smart_home.devices import DEVICES
 from automati.logic.smart_home.tv import TvRemote
 from automati.main import app
 from automati.routers.smart_home import get_device_client, get_tv_remote
-from fakes import FakeClient, FakeRemote
+from fakes import FakeClient, FakeRemote, pending_timers
 
 
 def test_toggle_returns_the_full_contract(client):
@@ -89,7 +89,7 @@ def test_timer_turns_on_and_leaves_a_pending_turn_off(client):
     assert resp.json() == {
         "item": "fan", "label": "Ventilador", "state": "on", "off_in_seconds": 1800
     }
-    [timer] = client.app.state.timer_store.pending()
+    [timer] = pending_timers(client.app.state.timer_store)
     assert (timer.item, timer.run_at - timer.created_at) == ("fan", 1800)
 
 
@@ -97,7 +97,7 @@ def test_a_second_timer_for_the_same_item_replaces_the_first(client):
     client.post("/smart-home/timer", params={"item": "fan", "seconds": 1800})
     client.post("/smart-home/timer", params={"item": "fan", "seconds": 600})
 
-    [timer] = client.app.state.timer_store.pending()
+    [timer] = pending_timers(client.app.state.timer_store)
     assert timer.run_at - timer.created_at == 600
 
 
@@ -113,7 +113,7 @@ def test_timer_only_accepts_switches(client, item):
     resp = client.post("/smart-home/timer", params={"item": item, "seconds": 60})
 
     assert resp.status_code == 422
-    assert client.app.state.timer_store.pending() == []
+    assert pending_timers(client.app.state.timer_store) == []
 
 
 @pytest.mark.parametrize("path", ["/smart-home/toggle", "/smart-home/timer"])

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .logic.smart_home.devices import DEVICES
 
 DEFAULT_DB_PATH = "/data/automati.db"
-MIN_API_KEY_LENGTH = 16
+MIN_API_KEY_LENGTH = 32
 REQUIRED = (
     *(device.key_env for device in DEVICES.values()),
     "API_KEY",
@@ -42,6 +42,10 @@ def parse_networks(name: str) -> tuple:
         raise RuntimeError(f"{name} is not a list of IPs or CIDR ranges: {exc}") from None
 
 
+def load_allowed_hosts() -> tuple[str, ...]:
+    return tuple(host.strip() for host in os.getenv("ALLOWED_HOSTS", "").split(",") if host.strip())
+
+
 def load_db_path() -> str:
     return os.getenv("DB_PATH", DEFAULT_DB_PATH)
 
@@ -69,7 +73,7 @@ def load_settings() -> Settings:
         api_key=env["API_KEY"],
         trusted_clients=parse_networks("TRUSTED_CLIENTS"),
         trusted_proxies=parse_networks("TRUSTED_PROXIES"),
-        tuya_keys={item: env[device.key_env] for item, device in DEVICES.items()},
+        tuya_keys={device.dev_id: env[device.key_env] for device in DEVICES.values()},
         telegram_bot_token=env["TELEGRAM_BOT_TOKEN"],
         telegram_chat_id=env["TELEGRAM_CHAT_ID"],
         db_path=load_db_path(),

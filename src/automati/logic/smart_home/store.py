@@ -3,17 +3,31 @@ import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS timers (
-    id         TEXT PRIMARY KEY,
-    item       TEXT NOT NULL,
-    run_at     REAL NOT NULL,
-    created_at REAL NOT NULL,
-    status     TEXT NOT NULL DEFAULT 'pending',
-    detail     TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_timers_pending ON timers (status, run_at);
-"""
+MIGRATIONS = (
+    """
+    CREATE TABLE IF NOT EXISTS timers (
+        id         TEXT PRIMARY KEY,
+        item       TEXT NOT NULL,
+        run_at     REAL NOT NULL,
+        created_at REAL NOT NULL,
+        status     TEXT NOT NULL DEFAULT 'pending',
+        detail     TEXT
+    );
+    CREATE TABLE timers_v1 (
+        id         TEXT PRIMARY KEY,
+        item       TEXT NOT NULL,
+        run_at     REAL NOT NULL,
+        created_at REAL NOT NULL,
+        status     TEXT NOT NULL DEFAULT 'pending'
+                   CHECK (status IN ('pending', 'done', 'failed', 'expired', 'superseded')),
+        detail     TEXT
+    );
+    INSERT INTO timers_v1 SELECT id, item, run_at, created_at, status, detail FROM timers;
+    DROP TABLE timers;
+    ALTER TABLE timers_v1 RENAME TO timers;
+    CREATE INDEX idx_timers_pending ON timers (status, run_at);
+    """,
+)
 
 
 class TimerStatus(StrEnum):
@@ -30,16 +44,27 @@ class Timer:
     item: str
     run_at: float
     created_at: float
-    status: str
+    status: TimerStatus
     detail: str | None = None
+
+
+def _to_timer(row: sqlite3.Row) -> Timer:
+    return Timer(**{**dict(row), "status": TimerStatus(row["status"])})
 
 
 class TimerStore:
     def __init__(self, path: str) -> None:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
-        self._db.executescript(SCHEMA)
-        self._db.commit()
+        self._migrate()
+
+    def _migrate(self) -> None:
+        current = self._db.execute("PRAGMA user_version").fetchone()[0]
+        for version, script in enumerate(MIGRATIONS, start=1):
+            if version > current:
+                self._db.executescript(
+                    f"BEGIN; {script} PRAGMA user_version = {version}; COMMIT;"
+                )
 
     def close(self) -> None:
         self._db.close()
@@ -50,7 +75,7 @@ class TimerStore:
             item=item,
             run_at=now + seconds,
             created_at=now,
-            status=TimerStatus.PENDING.value,
+            status=TimerStatus.PENDING,
         )
         with self._db:
             self._db.execute(
@@ -65,16 +90,9 @@ class TimerStore:
             self._db.execute(
                 "INSERT INTO timers (id, item, run_at, created_at, status)"
                 " VALUES (?, ?, ?, ?, ?)",
-                (timer.id, timer.item, timer.run_at, timer.created_at, timer.status),
+                (timer.id, timer.item, timer.run_at, timer.created_at, timer.status.value),
             )
         return timer
-
-    def pending(self) -> list[Timer]:
-        rows = self._db.execute(
-            "SELECT * FROM timers WHERE status = ? ORDER BY run_at",
-            (TimerStatus.PENDING.value,),
-        ).fetchall()
-        return [Timer(**dict(r)) for r in rows]
 
     def pending_count(self) -> int:
         row = self._db.execute(
@@ -87,11 +105,7 @@ class TimerStore:
             "SELECT * FROM timers WHERE status = ? AND run_at <= ? ORDER BY run_at",
             (TimerStatus.PENDING.value, now),
         ).fetchall()
-        return [Timer(**dict(r)) for r in rows]
-
-    def get(self, timer_id: str) -> Timer | None:
-        row = self._db.execute("SELECT * FROM timers WHERE id = ?", (timer_id,)).fetchone()
-        return Timer(**dict(row)) if row else None
+        return [_to_timer(row) for row in rows]
 
     def mark(self, timer_id: str, status: TimerStatus, detail: str | None = None) -> None:
         with self._db:

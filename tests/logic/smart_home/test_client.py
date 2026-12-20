@@ -11,8 +11,6 @@ KEYS = {device.dev_id: f"fake-{item}-key" for item, device in DEVICES.items()}
 
 @pytest.fixture
 def outlet(monkeypatch):
-    FakeOutlet.instances = []
-    FakeOutlet.response = {}
     monkeypatch.setattr(client_module.tinytuya, "OutletDevice", FakeOutlet)
     return FakeOutlet
 
@@ -61,12 +59,12 @@ async def test_error_dict_is_device_unavailable_without_the_raw_error(outlet):
     assert outlet.instances[0].closed
 
 
-async def test_a_network_error_is_device_unavailable(outlet, caplog):
+async def test_a_network_error_is_device_unavailable(outlet, monkeypatch, caplog):
     class Broken(FakeOutlet):
         def status(self):
             raise ConnectionResetError("reset by peer")
 
-    client_module.tinytuya.OutletDevice = Broken
+    monkeypatch.setattr(client_module.tinytuya, "OutletDevice", Broken)
 
     with pytest.raises(DeviceUnavailable, match="'Ventilador' is not responding"):
         await TuyaClient(KEYS).get_state(DEVICES["fan"])
@@ -102,6 +100,16 @@ async def test_set_power_sends_the_command_of_the_kind(outlet, item, on, call):
     await TuyaClient(KEYS).set_power(DEVICES[item], on)
 
     assert outlet.instances[0].calls == [call]
+    assert outlet.instances[0].closed
+
+
+@pytest.mark.parametrize("item", ["fan", "curtain"])
+async def test_set_power_with_an_error_response_is_device_unavailable(outlet, item):
+    outlet.response = {"Error": "Network Error: Unable to Connect", "Err": "901"}
+
+    with pytest.raises(DeviceUnavailable, match="is not responding"):
+        await TuyaClient(KEYS).set_power(DEVICES[item], True)
+
     assert outlet.instances[0].closed
 
 

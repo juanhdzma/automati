@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import sqlite3
 
 import pytest
@@ -12,8 +13,9 @@ from fakes import FakeClient, get_timer, pending_timers
 NOW = 1000.0
 
 
-def _store(tmp_path) -> TimerStore:
-    return TimerStore(str(tmp_path / "timers.db"))
+async def _stop(task: asyncio.Task) -> None:
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
 
 
 async def _wait_for(condition, timeout=2.0):
@@ -22,8 +24,8 @@ async def _wait_for(condition, timeout=2.0):
             await asyncio.sleep(0.005)
 
 
-async def test_start_timer_turns_on_now_and_stores_the_turn_off(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["off"])
+async def test_start_timer_turns_on_now_and_stores_the_turn_off(store):
+    client = FakeClient(["off"])
 
     result = await schedule.start_timer(client, store, "fan", seconds=1800, clock=lambda: NOW)
 
@@ -33,8 +35,8 @@ async def test_start_timer_turns_on_now_and_stores_the_turn_off(tmp_path):
     assert (timer.item, timer.run_at) == ("fan", NOW + 1800)
 
 
-async def test_start_timer_replaces_the_previous_timer_of_the_item(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["on"])
+async def test_start_timer_replaces_the_previous_timer_of_the_item(store):
+    client = FakeClient(["on"])
 
     await schedule.start_timer(client, store, "fan", seconds=1800, clock=lambda: NOW)
     await schedule.start_timer(client, store, "fan", seconds=60, clock=lambda: NOW)
@@ -42,8 +44,18 @@ async def test_start_timer_replaces_the_previous_timer_of_the_item(tmp_path):
     assert [t.run_at for t in pending_timers(store)] == [NOW + 60]
 
 
-async def test_a_failing_store_switches_the_device_back_off(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["off"])
+async def test_a_device_that_fails_to_turn_on_leaves_no_pending_timer(store):
+    client = FakeClient(["off"], unavailable={DEVICES["fan"].dev_id})
+
+    with pytest.raises(DeviceUnavailable):
+        await schedule.start_timer(client, store, "fan", seconds=60, clock=lambda: NOW)
+
+    assert pending_timers(store) == []
+    assert store.pending_count() == 0
+
+
+async def test_a_failing_store_switches_the_device_back_off(store):
+    client = FakeClient(["off"])
     store.close()
 
     with pytest.raises(sqlite3.ProgrammingError):
@@ -56,8 +68,7 @@ async def test_a_failing_store_switches_the_device_back_off(tmp_path):
     ]
 
 
-async def test_a_failing_rollback_does_not_hide_the_store_error(tmp_path, caplog):
-    store = _store(tmp_path)
+async def test_a_failing_rollback_does_not_hide_the_store_error(store, caplog):
     client = FakeClient(["off"])
     store.close()
     real_set_power = client.set_power
@@ -75,8 +86,8 @@ async def test_a_failing_rollback_does_not_hide_the_store_error(tmp_path, caplog
     assert "Could not switch the device back off" in [r.getMessage() for r in caplog.records]
 
 
-async def test_a_timer_of_an_unknown_item_fails_without_blocking_the_others(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["on"])
+async def test_a_timer_of_an_unknown_item_fails_without_blocking_the_others(store):
+    client = FakeClient(["on"])
     ghost = store.add(item="ghost", seconds=10, now=NOW)
     fan = store.add(item="fan", seconds=11, now=NOW)
 
@@ -87,8 +98,8 @@ async def test_a_timer_of_an_unknown_item_fails_without_blocking_the_others(tmp_
     assert get_timer(store, fan.id).status == "done"
 
 
-async def test_run_due_turns_off_a_due_timer(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["on"])
+async def test_run_due_turns_off_a_due_timer(store):
+    client = FakeClient(["on"])
     timer = store.add(item="fan", seconds=10, now=NOW)
 
     await schedule.run_due(client, store, now=NOW + 10)
@@ -97,8 +108,18 @@ async def test_run_due_turns_off_a_due_timer(tmp_path):
     assert get_timer(store, timer.id).status == "done"
 
 
-async def test_run_due_leaves_a_timer_that_is_not_due_yet(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["on"])
+async def test_run_due_twice_applies_a_timer_only_once(store):
+    client = FakeClient(["on"])
+    store.add(item="fan", seconds=10, now=NOW)
+
+    await schedule.run_due(client, store, now=NOW + 10)
+    await schedule.run_due(client, store, now=NOW + 11)
+
+    assert client.calls.count(("set_power", DEVICES["fan"].dev_id, False)) == 1
+
+
+async def test_run_due_leaves_a_timer_that_is_not_due_yet(store):
+    client = FakeClient(["on"])
     store.add(item="fan", seconds=10, now=NOW)
 
     await schedule.run_due(client, store, now=NOW + 9.9)
@@ -107,8 +128,8 @@ async def test_run_due_leaves_a_timer_that_is_not_due_yet(tmp_path):
     assert len(pending_timers(store)) == 1
 
 
-async def test_a_timer_exactly_at_the_limit_still_runs(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["on"])
+async def test_a_timer_exactly_at_the_limit_still_runs(store):
+    client = FakeClient(["on"])
     timer = store.add(item="fan", seconds=10, now=NOW)
 
     await schedule.run_due(client, store, now=NOW + 10 + schedule.MAX_LATE_SECONDS)
@@ -116,8 +137,8 @@ async def test_a_timer_exactly_at_the_limit_still_runs(tmp_path):
     assert get_timer(store, timer.id).status == "done"
 
 
-async def test_a_timer_past_the_limit_expires_without_touching_the_device(tmp_path):
-    store, client = _store(tmp_path), FakeClient(["on"])
+async def test_a_timer_past_the_limit_expires_without_touching_the_device(store):
+    client = FakeClient(["on"])
     timer = store.add(item="fan", seconds=10, now=NOW)
 
     await schedule.run_due(client, store, now=NOW + 10 + schedule.MAX_LATE_SECONDS + 1)
@@ -127,8 +148,7 @@ async def test_a_timer_past_the_limit_expires_without_touching_the_device(tmp_pa
     assert client.calls == []
 
 
-async def test_an_offline_device_fails_its_timer_but_not_the_others(tmp_path):
-    store = _store(tmp_path)
+async def test_an_offline_device_fails_its_timer_but_not_the_others(store):
     client = FakeClient(["on"], unavailable={DEVICES["fan"].dev_id})
     fan = store.add(item="fan", seconds=10, now=NOW)
     light = store.add(item="light", seconds=11, now=NOW)
@@ -143,7 +163,7 @@ async def test_an_offline_device_fails_its_timer_but_not_the_others(tmp_path):
 
 
 async def test_runner_applies_timers_that_come_due_and_survives_a_failing_tick(
-    tmp_path, monkeypatch
+    store, monkeypatch
 ):
     monkeypatch.setattr(schedule, "TICK_SECONDS", 0.005)
     real_run_due, ticks = schedule.run_due, []
@@ -155,22 +175,21 @@ async def test_runner_applies_timers_that_come_due_and_survives_a_failing_tick(
         await real_run_due(client, store, now)
 
     monkeypatch.setattr(schedule, "run_due", flaky_run_due)
-    store, client = _store(tmp_path), FakeClient(["on"])
+    client = FakeClient(["on"])
     timer = store.add(item="fan", seconds=10, now=NOW)
 
     task = asyncio.create_task(schedule.runner(client, store, clock=lambda: NOW + 20))
     try:
         await _wait_for(lambda: get_timer(store, timer.id).status == "done")
     finally:
-        task.cancel()
+        await _stop(task)
 
     assert len(ticks) >= 2
     assert not pending_timers(store)
 
 
-async def test_runner_purges_old_finished_timers_on_start(tmp_path, monkeypatch):
+async def test_runner_purges_old_finished_timers_on_start(store, monkeypatch):
     monkeypatch.setattr(schedule, "TICK_SECONDS", 0.005)
-    store = _store(tmp_path)
     old = store.add(item="fan", seconds=10, now=NOW)
     recent = store.add(item="light", seconds=200, now=NOW)
     store.mark(old.id, TimerStatus.DONE)
@@ -181,16 +200,15 @@ async def test_runner_purges_old_finished_timers_on_start(tmp_path, monkeypatch)
     try:
         await _wait_for(lambda: get_timer(store, old.id) is None)
     finally:
-        task.cancel()
+        await _stop(task)
 
     assert get_timer(store, recent.id).status == "done"
 
 
 async def test_runner_purges_again_once_the_retention_passes_without_a_restart(
-    tmp_path, monkeypatch
+    store, monkeypatch
 ):
     monkeypatch.setattr(schedule, "TICK_SECONDS", 0.005)
-    store = _store(tmp_path)
     old = store.add(item="fan", seconds=10, now=NOW)
     store.mark(old.id, TimerStatus.DONE)
     now = [NOW + schedule.RETENTION_SECONDS - 1]
@@ -210,12 +228,11 @@ async def test_runner_purges_again_once_the_retention_passes_without_a_restart(
         now[0] = NOW + schedule.RETENTION_SECONDS + schedule.PURGE_INTERVAL_SECONDS
         await _wait_for(lambda: get_timer(store, old.id) is None)
     finally:
-        task.cancel()
+        await _stop(task)
 
 
-async def test_runner_does_not_purge_more_than_once_per_interval(tmp_path, monkeypatch):
+async def test_runner_does_not_purge_more_than_once_per_interval(store, monkeypatch):
     monkeypatch.setattr(schedule, "TICK_SECONDS", 0.005)
-    store = _store(tmp_path)
     purges = []
     monkeypatch.setattr(store, "purge_finished", lambda before: purges.append(before) or 0)
     ticks = []
@@ -231,14 +248,13 @@ async def test_runner_does_not_purge_more_than_once_per_interval(tmp_path, monke
     try:
         await _wait_for(lambda: len(ticks) >= 4)
     finally:
-        task.cancel()
+        await _stop(task)
 
     assert purges == [NOW - schedule.RETENTION_SECONDS]
 
 
-async def test_a_store_that_fails_at_startup_does_not_kill_the_runner(tmp_path, monkeypatch):
+async def test_a_store_that_fails_at_startup_does_not_kill_the_runner(store, monkeypatch):
     monkeypatch.setattr(schedule, "TICK_SECONDS", 0.005)
-    store = _store(tmp_path)
     timer = store.add(item="fan", seconds=10, now=NOW)
 
     def failing(*args):
@@ -252,4 +268,26 @@ async def test_a_store_that_fails_at_startup_does_not_kill_the_runner(tmp_path, 
         await _wait_for(lambda: get_timer(store, timer.id).status == "done")
         assert not task.done()
     finally:
-        task.cancel()
+        await _stop(task)
+
+
+async def test_a_timer_stored_before_a_restart_is_recovered_and_applied(
+    store, db_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(schedule, "TICK_SECONDS", 0.005)
+    caplog.set_level(logging.INFO)
+    timer = store.add(item="fan", seconds=10, now=NOW)
+    store.close()
+    reopened = TimerStore(db_path)
+    client = FakeClient(["on"])
+
+    task = asyncio.create_task(schedule.runner(client, reopened, clock=lambda: NOW + 20))
+    try:
+        await _wait_for(lambda: get_timer(reopened, timer.id).status == "done")
+    finally:
+        await _stop(task)
+        reopened.close()
+
+    recovered = [r for r in caplog.records if r.getMessage() == "Pending timers recovered from the store"]
+    assert [r.count for r in recovered] == [1]
+    assert ("set_power", DEVICES["fan"].dev_id, False) in client.calls

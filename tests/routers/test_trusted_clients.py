@@ -2,9 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from automati.main import app, create_app
-from fakes import FakeClient
 from automati.routers.smart_home import get_device_client
-from conftest import API_KEY
+from fakes import API_KEY, FakeClient
 
 PHONE = "192.168.78.10"
 PROXY = "172.21.0.7"
@@ -12,12 +11,16 @@ WIDGET = {"X-Client": "widget"}
 
 
 @pytest.fixture
-def trusted_env(env, monkeypatch):
-    monkeypatch.setenv("TRUSTED_CLIENTS", f"{PHONE}, 10.8.0.0/24")
-    monkeypatch.setenv("TRUSTED_PROXIES", "172.21.0.0/16")
+def fake_device_client():
     app.dependency_overrides[get_device_client] = lambda: FakeClient(["off"])
     yield
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def trusted_env(env, monkeypatch, fake_device_client):
+    monkeypatch.setenv("TRUSTED_CLIENTS", f"{PHONE}, 10.8.0.0/24")
+    monkeypatch.setenv("TRUSTED_PROXIES", "172.21.0.0/16")
 
 
 def call(peer, headers=None, path="/smart-home/toggle", params=None, method="POST", **kwargs):
@@ -74,11 +77,23 @@ def test_the_key_still_works_from_anywhere(trusted_env):
     assert resp.status_code == 200
 
 
-def test_the_allowlist_is_empty_by_default(env):
-    app.dependency_overrides[get_device_client] = lambda: FakeClient(["off"])
-
+def test_the_allowlist_is_empty_by_default(env, fake_device_client):
     assert call(PHONE, WIDGET).status_code == 401
-    app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("path", ["/smart-home", "/smart-homeevil/toggle"])
+def test_the_bypass_needs_the_smart_home_prefix_with_its_slash(trusted_env, path):
+    assert call(PHONE, WIDGET, path=path).status_code == 401
+
+
+def test_a_wrong_key_does_not_cancel_the_trusted_widget_bypass(trusted_env):
+    resp = call(PHONE, {**WIDGET, "X-API-Key": "wrong"})
+
+    assert resp.status_code == 200
+
+
+def test_a_wrong_key_from_an_untrusted_address_is_still_401(trusted_env):
+    assert call("192.168.78.99", {**WIDGET, "X-API-Key": "wrong"}).status_code == 401
 
 
 def test_a_trusted_widget_can_start_a_timer(trusted_env):

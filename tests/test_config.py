@@ -10,7 +10,7 @@ from automati.config import (
     parse_networks,
 )
 from automati.logic.smart_home.devices import DEVICES
-from conftest import API_KEY
+from fakes import API_KEY, TV_HOST
 
 
 @pytest.mark.parametrize("name", REQUIRED)
@@ -61,7 +61,7 @@ def test_tv_certificate_lives_next_to_the_database(env, monkeypatch):
 
     tv = load_settings().tv
 
-    assert tv.host == "192.0.2.10"
+    assert tv.host == TV_HOST
     assert tv.certfile == "/var/lib/automati/tv-cert.pem"
     assert tv.keyfile == "/var/lib/automati/tv-key.pem"
 
@@ -75,9 +75,9 @@ def test_db_path_defaults_to_the_data_volume(env, monkeypatch):
 def test_tv_settings_do_not_need_the_other_variables(monkeypatch):
     for name in REQUIRED:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("TV_HOST", "192.0.2.10")
+    monkeypatch.setenv("TV_HOST", TV_HOST)
 
-    assert load_tv_settings().host == "192.0.2.10"
+    assert load_tv_settings().host == TV_HOST
 
 
 def test_trusted_networks_are_parsed_from_a_comma_separated_list(monkeypatch):

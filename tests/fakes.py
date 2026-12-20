@@ -1,8 +1,13 @@
 import asyncio
+import time
 
 from automati.logic.smart_home.errors import DeviceUnavailable
 from automati.logic.smart_home.store import Timer, TimerStore
 from automati.logic.telegram.client import TelegramError
+
+API_KEY = "test-api-key-0123456789abcdefghij"
+TV_HOST = "192.0.2.10"
+CLIENT_IP = "192.0.2.7"
 
 
 def get_timer(store: TimerStore, timer_id: str) -> Timer | None:
@@ -50,6 +55,11 @@ class FakeOutlet:
     response: dict = {}
     instances: list["FakeOutlet"] = []
 
+    @classmethod
+    def reset(cls):
+        cls.response = {}
+        cls.instances = []
+
     def __init__(self, **kwargs):
         self.kwargs = kwargs
         self.calls: list[tuple] = []
@@ -80,9 +90,19 @@ class FakeRemote:
     events: list[str] = []
     ignored_presses: int = 0
 
+    @classmethod
+    def reset(cls):
+        cls.is_on = False
+        cls.connect_error = None
+        cls.connect_delay = 0
+        cls.instances = []
+        cls.events = []
+        cls.ignored_presses = 0
+
     def __init__(self, client_name, certfile, keyfile, host):
         self.args = (client_name, certfile, keyfile, host)
         self.keys: list[tuple[str, str]] = []
+        self.key_times: list[tuple[str, float]] = []
         self.callbacks = []
         self.ignored = FakeRemote.ignored_presses
         self.disconnected = False
@@ -100,18 +120,39 @@ class FakeRemote:
 
     def send_key_command(self, key, direction):
         self.keys.append((key, direction))
+        self.key_times.append((direction, time.monotonic()))
         if direction != "END_LONG":
             return
         if self.ignored:
             self.ignored -= 1
-            return
-        self.is_on = not self.is_on
+        else:
+            self.is_on = not self.is_on
         for callback in self.callbacks:
             callback(self.is_on)
 
     def disconnect(self):
         FakeRemote.events.append("disconnect")
         self.disconnected = True
+
+
+class FakePairing:
+    calls: list[tuple] = []
+
+    @classmethod
+    def reset(cls):
+        cls.calls = []
+
+    def __init__(self, client_name, certfile, keyfile, host):
+        FakePairing.calls = [("init", client_name, certfile, keyfile, host)]
+
+    async def async_generate_cert_if_missing(self):
+        FakePairing.calls.append(("cert",))
+
+    async def async_start_pairing(self):
+        FakePairing.calls.append(("start",))
+
+    async def async_finish_pairing(self, code):
+        FakePairing.calls.append(("finish", code))
 
 
 class FakeTelegram:

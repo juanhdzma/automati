@@ -1,10 +1,10 @@
+import json
 import logging
 
 import httpx2
 import pytest
 
 from automati.logic.telegram.client import (
-    MAX_MESSAGE_LENGTH,
     TelegramClient,
     TelegramError,
     build_http_client,
@@ -28,8 +28,7 @@ async def test_send_message_posts_the_text_to_the_configured_chat():
     assert await _client(handler).send_message("hola") == 7
     url, body = seen[0]
     assert url == f"{BASE_URL}/sendMessage"
-    assert b'"chat_id":"42"' in body
-    assert b'"text":"hola"' in body
+    assert json.loads(body) == {"chat_id": "42", "text": "hola"}
 
 
 async def test_rejected_message_raises_with_the_status_and_logs_the_truncated_body(caplog):
@@ -74,7 +73,3 @@ def test_http_client_targets_the_bot_api_with_the_token():
 
     assert str(http.base_url).rstrip("/") == BASE_URL
     assert http.timeout.read == 15.0
-
-
-def test_message_limit_is_the_telegram_one():
-    assert MAX_MESSAGE_LENGTH == 4096

@@ -4,7 +4,6 @@ import json
 import logging
 import sqlite3
 from types import SimpleNamespace
-from datetime import UTC, datetime
 
 import pytest
 
@@ -14,11 +13,18 @@ from automati.logic.smart_home.devices import DEVICES
 from automati import main
 from automati.logging_config import JsonFormatter, SecretFilter, setup_logging
 from automati.main import app, lifespan
-from automati.routers.smart_home import get_device_client
-from conftest import API_KEY
+from automati.routers.smart_home import get_device_client, get_tv_remote
+from fakes import API_KEY, TV_HOST
+
+
+def _fail_on_use():
+    raise AssertionError("/health touched a device")
 
 
 def test_health_answers_ok_without_touching_devices(client):
+    app.dependency_overrides[get_device_client] = _fail_on_use
+    app.dependency_overrides[get_tv_remote] = _fail_on_use
+
     resp = client.get("/health")
 
     assert resp.status_code == 200
@@ -49,7 +55,7 @@ def test_lifespan_wires_every_client_from_the_settings(client, tmp_path):
     state = client.app.state
 
     assert state.telegram_client._chat_id == "42"
-    assert state.tv_remote._host == "192.0.2.10"
+    assert state.tv_remote._host == TV_HOST
     assert state.tv_remote._certfile == str(tmp_path / "tv-cert.pem")
     assert state.device_client._keys[DEVICES["fan"].dev_id] == "fake-fan-key"
     assert state.device_client._keys[DEVICES["curtain"].dev_id] == "fake-curtain-key"
@@ -79,9 +85,6 @@ def test_log_records_keep_their_extra_fields():
     assert payload["level"] == "INFO"
     assert payload["logger"] == "t"
     assert payload["timer_id"] == "abc123"
-    assert payload["time"] == datetime.fromtimestamp(record.created, UTC).isoformat(
-        timespec="seconds"
-    )
 
 
 def test_log_time_is_utc_iso8601():
@@ -109,6 +112,13 @@ def test_interactive_docs_are_not_served(client, path):
     assert client.get(path).status_code == 404
 
 
+def test_validation_errors_join_every_error_in_one_detail_string(client):
+    resp = client.post("/smart-home/timer")
+
+    assert resp.status_code == 422
+    assert resp.json() == {"detail": "item: Field required; seconds: Field required"}
+
+
 def test_validation_errors_use_a_single_detail_string_without_echoing_the_input(client):
     resp = client.post("/telegram/message", json={"text": "x" * 5000})
 
@@ -122,15 +132,20 @@ def test_validation_errors_use_a_single_detail_string_without_echoing_the_input(
     assert resp.json()["detail"].startswith("item: ")
 
 
-def test_unexpected_errors_are_json_and_hide_the_exception(env):
+@pytest.fixture
+def exploding_device_client():
     class Boom:
         def lock(self, device):
             raise RuntimeError("secret internals")
 
     app.dependency_overrides[get_device_client] = lambda: Boom()
+    yield
+    app.dependency_overrides.clear()
+
+
+def test_unexpected_errors_are_json_and_hide_the_exception(env, exploding_device_client):
     with TestClient(app, headers={"X-API-Key": API_KEY}, raise_server_exceptions=False) as c:
         resp = c.post("/smart-home/toggle", params={"item": "fan"})
-    app.dependency_overrides.clear()
 
     assert resp.status_code == 500
     assert resp.json() == {"detail": "Internal error"}

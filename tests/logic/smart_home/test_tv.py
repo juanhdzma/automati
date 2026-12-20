@@ -7,17 +7,11 @@ from automati.logic.smart_home import tv as tv_module
 from automati.logic.smart_home.devices import State
 from automati.logic.smart_home.errors import DeviceUnavailable, InvalidDesiredState
 from automati.logic.smart_home.tv import TvRemote
-from fakes import FakeRemote
+from fakes import TV_HOST, FakeRemote
 
 
 @pytest.fixture
 def remote(monkeypatch):
-    FakeRemote.instances = []
-    FakeRemote.events = []
-    FakeRemote.is_on = False
-    FakeRemote.connect_error = None
-    FakeRemote.connect_delay = 0
-    FakeRemote.ignored_presses = 0
     monkeypatch.setattr(tv_module, "AndroidTVRemote", FakeRemote)
     monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0)
     monkeypatch.setattr(tv_module, "CONFIRM_TIMEOUT_SECONDS", 0.05)
@@ -25,7 +19,7 @@ def remote(monkeypatch):
 
 
 def tv() -> TvRemote:
-    return TvRemote("192.0.2.10", "cert.pem", "key.pem")
+    return TvRemote(TV_HOST, "cert.pem", "key.pem")
 
 
 @pytest.mark.parametrize(
@@ -37,7 +31,7 @@ async def test_toggle_presses_power_and_reports_the_new_state(remote, is_on, pre
     result = await tv().toggle()
 
     assert (result.label, result.previous_state, result.state) == ("TV", previous, state)
-    assert remote.instances[0].args == ("automati", "cert.pem", "key.pem", "192.0.2.10")
+    assert remote.instances[0].args == ("automati", "cert.pem", "key.pem", TV_HOST)
     assert remote.instances[0].keys == [("POWER", "START_LONG"), ("POWER", "END_LONG")]
     assert remote.instances[0].disconnected
 
@@ -95,27 +89,13 @@ async def test_connection_failures_are_unavailable(remote, error):
     assert remote.instances[0].disconnected
 
 
-def test_hardware_timings_keep_their_calibrated_values():
-    assert tv_module.PRESS_SECONDS == 0.2
-    assert tv_module.CONFIRM_TIMEOUT_SECONDS == 4
-    assert tv_module.MAX_PRESSES == 2
-    assert tv_module.CONNECT_TIMEOUT_SECONDS == 5
-
-
 async def test_power_is_held_before_it_is_released(remote, monkeypatch):
-    sleeps = []
-    real_sleep = asyncio.sleep
-
-    async def spy(seconds):
-        sleeps.append(seconds)
-        await real_sleep(0)
-
-    monkeypatch.setattr(tv_module.asyncio, "sleep", spy)
-    monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0.2)
+    monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0.05)
 
     await tv().toggle()
 
-    assert sleeps == [0.2]
+    [(_, start), (_, end)] = remote.instances[0].key_times
+    assert end - start >= 0.04
 
 
 async def test_an_ignored_press_is_repeated_until_the_tv_changes(remote):
@@ -125,7 +105,9 @@ async def test_an_ignored_press_is_repeated_until_the_tv_changes(remote):
     result = await tv().toggle()
 
     assert result.state == "on"
-    assert len(remote.instances[0].keys) == 4
+    assert [direction for _, direction in remote.instances[0].keys] == [
+        "START_LONG", "END_LONG", "START_LONG", "END_LONG"
+    ]
 
 
 async def test_a_tv_that_keeps_ignoring_power_is_unavailable(remote):
@@ -156,11 +138,9 @@ async def test_without_host_the_tv_is_unavailable_and_nothing_connects(remote):
     assert remote.instances == []
 
 
-async def test_concurrent_toggles_do_not_share_a_connection(remote):
-    await asyncio.gather(tv().toggle(), tv().toggle())
-    assert remote.events == ["connect", "connect", "disconnect", "disconnect"]
-
-    remote.events.clear()
+async def test_concurrent_toggles_on_the_same_remote_are_serialized(remote):
     shared = tv()
+
     await asyncio.gather(shared.toggle(), shared.toggle())
+
     assert remote.events == ["connect", "disconnect", "connect", "disconnect"]

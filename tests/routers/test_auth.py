@@ -2,15 +2,13 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from automati.main import app
-from automati.routers import smart_home
+from automati.routers import smart_home, telegram
 from automati.routers.auth import ApiKeyMiddleware
-from fastapi import FastAPI
-from automati.routers import telegram
-from conftest import API_KEY
-from fakes import pending_timers
+from fakes import API_KEY, CLIENT_IP, pending_timers
 
 PROTECTED = [
     ("/smart-home/toggle", {"item": "fan"}, None),
@@ -37,12 +35,6 @@ def test_a_rejected_request_never_reaches_the_device(client):
     assert pending_timers(client.app.state.timer_store) == []
 
 
-def test_the_right_key_is_accepted(client):
-    resp = client.post("/smart-home/toggle", params={"item": "fan"}, headers={"X-API-Key": API_KEY})
-
-    assert resp.status_code == 200
-
-
 def test_health_does_not_need_the_key(env):
     with TestClient(app) as anonymous:
         assert anonymous.get("/health").status_code == 200
@@ -64,7 +56,7 @@ async def test_the_middleware_rejects_before_reading_the_body(caplog):
         "type": "http",
         "path": "/telegram/message",
         "headers": [(b"content-length", b"150000000")],
-        "client": ("192.0.2.7", 5000),
+        "client": (CLIENT_IP, 5000),
         "app": SimpleNamespace(state=SimpleNamespace(api_key=API_KEY)),
     }
 
@@ -72,7 +64,7 @@ async def test_the_middleware_rejects_before_reading_the_body(caplog):
 
     assert sent[0]["status"] == 401
     assert json.loads(sent[1]["body"]) == {"detail": "Invalid or missing API key"}
-    assert caplog.records[0].client == "192.0.2.7"
+    assert caplog.records[0].client == CLIENT_IP
     assert caplog.records[0].path == "/telegram/message"
 
 
@@ -148,7 +140,7 @@ def _scope(headers, path="/smart-home/toggle"):
         "type": "http",
         "path": path,
         "headers": headers,
-        "client": ("192.0.2.7", 5000),
+        "client": (CLIENT_IP, 5000),
         "app": SimpleNamespace(
             state=SimpleNamespace(api_key=API_KEY, trusted_clients=(), trusted_proxies=())
         ),

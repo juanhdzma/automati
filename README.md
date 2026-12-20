@@ -75,7 +75,7 @@ Re-pairing changes the local key: copy the new `key` into its `TUYA_KEY_*` varia
 
 ## Configuration
 
-Copy `.env.example` to `.env`, which documents every variable. The service refuses to start if a required one is missing.
+Copy `.env.example` to `.env`, which documents every variable. With `docker run --env-file` do not wrap values in quotes; in a Portainer `stack.env` do (see [Deployment](docs/DEPLOYMENT.md#environment)). The service refuses to start if a required one is missing.
 
 | Variable | Required | Meaning |
 |---|---|---|

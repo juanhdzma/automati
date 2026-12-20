@@ -4,21 +4,23 @@ services:
     container_name: automati
     restart: unless-stopped
     environment:
-      TUYA_KEY_FAN: ${TUYA_KEY_FAN}
-      TUYA_KEY_LIGHT: ${TUYA_KEY_LIGHT}
-      TUYA_KEY_CURTAIN: ${TUYA_KEY_CURTAIN}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      TUYA_KEY_FAN: ${TUYA_KEY_FAN:?TUYA_KEY_FAN is required}
+      TUYA_KEY_LIGHT: ${TUYA_KEY_LIGHT:?TUYA_KEY_LIGHT is required}
+      TUYA_KEY_CURTAIN: ${TUYA_KEY_CURTAIN:?TUYA_KEY_CURTAIN is required}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?TELEGRAM_BOT_TOKEN is required}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?TELEGRAM_CHAT_ID is required}
       TV_HOST: ${TV_HOST:-}
     volumes:
       - db:/data
-
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
 volumes:
   db:

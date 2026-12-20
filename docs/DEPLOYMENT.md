@@ -4,24 +4,7 @@ GitHub Actions runs the tests and publishes `ghcr.io/juanhdzma/automati:latest` 
 
 ## Stack
 
-`docker-compose.yml` in this repo is the base:
-
-```yaml
-services:
-  automati:
-    image: ghcr.io/juanhdzma/automati:latest
-    container_name: automati
-    restart: unless-stopped
-    environment:
-      TUYA_KEY_FAN: ${TUYA_KEY_FAN}
-      TUYA_KEY_LIGHT: ${TUYA_KEY_LIGHT}
-      TUYA_KEY_CURTAIN: ${TUYA_KEY_CURTAIN}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
-      TV_HOST: ${TV_HOST:-}
-    volumes:
-      - db:/data
-```
+`docker-compose.yml` in this repo is the base. It fails on `up` if a required variable is missing, drops all capabilities, forbids privilege escalation and rotates the container logs (3 files of 10 MB). The healthcheck lives in the `Dockerfile`.
 
 It publishes no ports and joins no network on purpose. Attach it to an internal network (a `docker-compose.override.yml` or the stack config in Portainer). The API is then at `http://automati:8000`, with Swagger at `/docs`.
 
@@ -38,7 +21,7 @@ Tuya keys contain characters such as `#`, `*` and `|`. Wrap each value in single
 The keys come from the Smart Life account:
 
 1. In Smart Life, open Me, Settings, Account and Security, User Code.
-2. Run `~/tuya-keys/fetch_keys.py <user_code>` and scan the QR it opens with the Smart Life app.
+2. Run `fetch_keys.py <user_code>`, a personal helper script kept outside this repo, and scan the QR it opens with the Smart Life app.
 3. It writes `devices-qr.json`; the `key` of each device, found by `id`, goes into its `TUYA_KEY_*` variable.
 
 Re-pairing a device (for example after the Wi-Fi name changes; the devices are 2.4 GHz and store the SSID) changes its key, and its IP can change too. A new IP or protocol version goes into `src/automati/logic/smart_home/devices.py` and ships with a new image.
@@ -48,14 +31,16 @@ Re-pairing a device (for example after the Wi-Fi name changes; the devices are 2
 Once per volume, with the container running and `TV_HOST` set:
 
 ```bash
-docker exec -it automati python -m automati.pair_tv
+docker exec -it automati python -m automati.logic.smart_home.pair_tv
 ```
 
-The TV shows a 6-character code; type it in the console. The certificate is written to `/data/tv-cert.pem` and `/data/tv-key.pem`. Until then, `item=tv` answers 503 saying the TV isn't paired.
+The TV shows a 6-character code; type it in the console. The certificate is written to `/data/tv-cert.pem` and `/data/tv-key.pem`, readable only by the service user. Until then, `item=tv` answers 503 saying the TV isn't paired.
 
 ## Upgrades
 
 Push to `master`, wait for the Actions run, then redeploy the stack in Portainer with "pull latest image". Pending timers are reloaded from the database at startup.
+
+To roll back, set the image in the stack to a previous `ghcr.io/juanhdzma/automati:<sha>` tag (each Actions run publishes one) and redeploy.
 
 ## Backups
 

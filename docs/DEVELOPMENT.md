@@ -16,7 +16,7 @@ pip install -r requirements-dev.txt
 pytest tests -q
 ```
 
-They cover toggle and timer logic, the HTTP status codes (422, 503, 502), the scheduler (due, not yet due, expired, failed), the Tuya status translation (switch on/off, curtain 100/0/in-between, the `"Error"` dict), the TV toggle and pairing errors, and Telegram. None of them touch the network: `tests/conftest.py` has a `FakeClient` for the device layer, and the transport tests replace `tinytuya.OutletDevice` and `AndroidTVRemote` with fakes.
+They mirror `src/`: `tests/logic/` and `tests/routers/` follow the code, and `test_config.py` and `test_main.py` cover the settings, the lifespan wiring, `/health`, the JSON logs and the OpenAPI contract. They cover toggle and timer logic (including concurrent toggles and a replaced timer), the HTTP status codes (422, 503, 502), the scheduler loop, the Tuya status translation and connection settings, the TV toggle and pairing, and Telegram. None of them touch the network: `tests/fakes.py` has a double for every transport (`FakeClient`, `FakeOutlet`, `FakeRemote`, `FakeTelegram`).
 
 ## Running against the real devices
 
@@ -32,7 +32,7 @@ DB_PATH=/tmp/automati/automati.db PYTHONPATH=src uvicorn automati.main:app --env
 To try the TV, pair it once with the same environment:
 
 ```bash
-DB_PATH=/tmp/automati/automati.db PYTHONPATH=src python -c "import dotenv, runpy; dotenv.load_dotenv('.env.local'); runpy.run_module('automati.pair_tv', run_name='__main__')"
+DB_PATH=/tmp/automati/automati.db PYTHONPATH=src python -c "import dotenv, runpy; dotenv.load_dotenv('.env.local'); runpy.run_module('automati.logic.smart_home.pair_tv', run_name='__main__')"
 ```
 
 The curtain position updates only when the motor stops, about 25 s later. Wait at least that long between two curtain toggles.
@@ -46,6 +46,7 @@ The curtain position updates only when the motor stops, about 25 s later. Wait a
 ## Conventions
 
 - Code, names and files in English; log lines and error messages in Spanish, like the existing ones.
+- Logs go through `logging` with `extra={...}` for the structured fields: the JSON formatter in `main.py` prints them.
 - No comments, except the why of a non-obvious workaround.
 - Routers validate and format; device and API access lives in `logic/`.
 - Real keys never go in the repo, the tests or the examples. Tests use fake values.

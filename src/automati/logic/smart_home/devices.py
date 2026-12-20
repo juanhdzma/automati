@@ -19,7 +19,6 @@ class State(StrEnum):
 STATES = {Kind.SWITCH: (State.ON, State.OFF), Kind.COVER: (State.OPEN, State.CLOSED)}
 
 
-
 @dataclass(frozen=True)
 class ToggleResult:
     label: str

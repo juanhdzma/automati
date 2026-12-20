@@ -31,7 +31,7 @@ class SecretFilter(logging.Filter):
 
     def __init__(self, secrets: Iterable[str]) -> None:
         super().__init__()
-        self._secrets = tuple(secrets)
+        self._secrets = tuple(secret for secret in secrets if secret)
 
     def _redact(self, text: str) -> str:
         for secret in self._secrets:

@@ -209,6 +209,12 @@ def test_text_without_secrets_is_untouched():
     assert json.loads(out)["message"] == "plain text"
 
 
+def test_an_empty_secret_does_not_redact_anything():
+    out = _logged([""], lambda log: log.info("plain %s", "text"))
+
+    assert json.loads(out)["message"] == "plain text"
+
+
 async def test_the_lifespan_redacts_the_telegram_token_from_the_root_logs(env, capsys):
     async with lifespan(app):
         logging.getLogger("leak-test").warning("url https://x/bot123:test-token/send")

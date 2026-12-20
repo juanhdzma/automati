@@ -18,7 +18,7 @@ Upload a `stack.env` with the variables from the [Configuration](../README.md#co
 
 `ALLOWED_HOSTS` is optional: a comma separated list of the `Host` values the API answers to (for example `automati`). Empty disables the check; `localhost` and `127.0.0.1` are always allowed so the healthcheck works. A request with another `Host` gets 400. Set it if the container is reachable under a name you control, so a DNS-rebinding page cannot reach it.
 
-Request bodies over 16 KiB are refused with 413.
+Request bodies over 64 KiB are refused with 413.
 
 ### Trusted proxies and clients
 

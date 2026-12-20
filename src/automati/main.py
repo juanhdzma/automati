@@ -20,7 +20,7 @@ from .logic.telegram.client import TelegramClient, TelegramError, build_http_cli
 from .routers import smart_home, telegram
 from .routers.auth import ApiKeyMiddleware
 
-MAX_BODY_BYTES = 16 * 1024
+MAX_BODY_BYTES = 64 * 1024
 
 logger = logging.getLogger(__name__)
 

@@ -35,7 +35,7 @@ curl -X POST -H "X-API-Key: $API_KEY" 'http://automati:8000/smart-home/timer?ite
 # {"item": "fan", "label": "Ventilador", "state": "on", "off_in_seconds": 1800}
 ```
 
-`item` is `light`, `fan`, `curtain` or `tv` for toggle, and only the switches (`light`, `fan`) for timer. Toggle flips the current state; add `state=on|off` (`open|closed` for the curtain) to set it instead, which is safe to repeat: a device already in that state gets no command. `seconds` goes from 1 to 86400. Errors, always as `{"detail": "..."}`: `401` for a missing or wrong key, `422` for an unknown item, a state the device doesn't have or out-of-range seconds, `503` when the device doesn't answer, answers something unexpected, has the wrong key, or (the TV) has no `TV_HOST`, isn't paired or ignores POWER twice (`did not turn on`), and `413` for a body over 16 KiB. The `503` detail never includes the raw device error; it goes to the logs.
+`item` is `light`, `fan`, `curtain` or `tv` for toggle, and only the switches (`light`, `fan`) for timer. Toggle flips the current state; add `state=on|off` (`open|closed` for the curtain) to set it instead, which is safe to repeat: a device already in that state gets no command. `seconds` goes from 1 to 86400. Errors, always as `{"detail": "..."}`: `401` for a missing or wrong key, `422` for an unknown item, a state the device doesn't have or out-of-range seconds, `503` when the device doesn't answer, answers something unexpected, has the wrong key, or (the TV) has no `TV_HOST`, isn't paired or ignores POWER twice (`did not turn on`), and `413` for a body over 64 KiB. The `503` detail never includes the raw device error; it goes to the logs.
 
 **Telegram**
 
@@ -111,7 +111,7 @@ Automati is built for a trusted home network, not the internet.
 
 The `docker run` command above binds to localhost on purpose; publishing the port on every interface exposes the API to the whole network. For remote access, use a VPN such as Tailscale or WireGuard instead of exposing the container.
 
-The application logs are one JSON object per line, with the structured fields (`timer_id`, `dev_id`, `state`) as keys and the time in UTC. The Telegram bot token is redacted from them. uvicorn prints its own startup and access lines as plain text.
+The application logs are one JSON object per line, with the structured fields (`timer_id`, `dev_id`, `state`) as keys and the time in UTC. The Telegram bot token is redacted from them. uvicorn prints its own startup lines as plain text.
 
 ---
 

@@ -1,6 +1,8 @@
 import pytest
 
 from automati.logic.smart_home.devices import (
+    ITEMS,
+    TIMER_ITEMS,
     Kind,
     State,
     resolve_target,
@@ -46,3 +48,11 @@ def test_a_state_of_another_kind_is_rejected(kind, desired, message):
 def test_no_desired_state_is_always_valid():
     validate_desired(Kind.SWITCH, "X", None)
     validate_desired(Kind.COVER, "X", None)
+
+
+def test_only_the_switches_accept_a_timer():
+    assert TIMER_ITEMS == ("light", "fan")
+
+
+def test_the_tv_is_an_item_but_not_a_device_with_a_timer():
+    assert set(ITEMS) == {"light", "fan", "curtain", "tv"}

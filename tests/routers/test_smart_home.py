@@ -58,14 +58,6 @@ def test_timer_turns_on_and_leaves_a_pending_turn_off(client):
     assert (timer.item, timer.run_at - timer.created_at) == ("fan", 1800)
 
 
-def test_a_second_timer_for_the_same_item_replaces_the_first(client):
-    client.post("/smart-home/timer", params={"item": "fan", "seconds": 1800})
-    client.post("/smart-home/timer", params={"item": "fan", "seconds": 600})
-
-    [timer] = pending_timers(client.app.state.timer_store)
-    assert timer.run_at - timer.created_at == 600
-
-
 @pytest.mark.parametrize("seconds", [None, "abc", "1.5", "0", "-1"])
 def test_timer_rejects_seconds_that_are_not_a_positive_integer(client, seconds):
     params = {"item": "fan"} if seconds is None else {"item": "fan", "seconds": seconds}

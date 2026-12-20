@@ -46,7 +46,7 @@ The curtain position updates only when the motor stops, about 25 s later. Wait a
 ## Conventions
 
 - Code, names, files, comments, log lines and error messages in English. Device labels returned by the API are the exception.
-- Logs go through `logging` with `extra={...}` for the structured fields: the JSON formatter in `main.py` prints them.
+- Logs go through `logging` with `extra={...}` for the structured fields: the JSON formatter in `logging_config.py` prints them.
 - No comments, except the why of a non-obvious workaround.
 - Routers validate and format; device and API access lives in `logic/`.
 - Real keys never go in the repo, the tests or the examples. Tests use fake values.

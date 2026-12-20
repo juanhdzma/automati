@@ -31,8 +31,13 @@ async def start_timer(
     try:
         store.add(item=item, seconds=seconds, now=clock())
     except Exception:
-        logger.exception("Could not store the timer, switching the device back off", extra={"item": item})
-        await set_power(client, device, on=False)
+        logger.exception(
+            "Could not store the timer, switching the device back off", extra={"item": item}
+        )
+        try:
+            await set_power(client, device, on=False)
+        except Exception:
+            logger.exception("Could not switch the device back off", extra={"item": item})
         raise
     return result
 
@@ -49,10 +54,9 @@ async def run_due(client: TuyaClient, store: TimerStore, now: float) -> None:
             store.mark(timer.id, TimerStatus.EXPIRED, f"expired {round(late)}s ago")
             continue
 
-        device = DEVICES[timer.item]
         # Not retried: there is no way to know whether the previous command reached the device.
         try:
-            await set_power(client, device, on=False)
+            await set_power(client, DEVICES[timer.item], on=False)
         except Exception as exc:
             logger.exception("Timer failed", extra={"timer_id": timer.id})
             store.mark(timer.id, TimerStatus.FAILED, f"{type(exc).__name__}: {exc}")

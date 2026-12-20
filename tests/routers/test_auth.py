@@ -1,7 +1,11 @@
+import json
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
 from automati.main import app
+from automati.routers.auth import ApiKeyMiddleware
 from conftest import API_KEY
 
 PROTECTED = [
@@ -38,3 +42,39 @@ def test_the_right_key_is_accepted(client):
 def test_health_does_not_need_the_key(env):
     with TestClient(app) as anonymous:
         assert anonymous.get("/health").status_code == 200
+
+
+async def test_the_middleware_rejects_before_reading_the_body(caplog):
+    async def downstream(scope, receive, send):
+        raise AssertionError("the request reached the app")
+
+    async def receive():
+        raise AssertionError("the body was read")
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "path": "/telegram/message",
+        "headers": [(b"content-length", b"150000000")],
+        "client": ("192.0.2.7", 5000),
+        "app": SimpleNamespace(state=SimpleNamespace(api_key="the-real-key-0123456789")),
+    }
+
+    await ApiKeyMiddleware(downstream)(scope, receive, send)
+
+    assert sent[0]["status"] == 401
+    assert json.loads(sent[1]["body"]) == {"detail": "Invalid or missing API key"}
+    assert caplog.records[0].client == "192.0.2.7"
+
+
+def test_a_malformed_body_without_key_is_still_401(env):
+    with TestClient(app) as anonymous:
+        resp = anonymous.post(
+            "/telegram/message", content="not json", headers={"Content-Type": "application/json"}
+        )
+
+    assert resp.status_code == 401

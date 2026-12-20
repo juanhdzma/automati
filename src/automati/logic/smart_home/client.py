@@ -52,6 +52,12 @@ class TuyaClient:
         )
         try:
             response = command(tuya)
+        except OSError as exc:
+            logger.warning(
+                "Device connection failed",
+                extra={"dev_id": device.dev_id, "error": type(exc).__name__},
+            )
+            raise DeviceUnavailable(f"'{device.label}' is not responding") from None
         finally:
             tuya.close()
         # tinytuya does not raise when a device is offline: it returns a dict with "Error".

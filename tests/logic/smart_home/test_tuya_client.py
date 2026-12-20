@@ -61,6 +61,19 @@ async def test_error_dict_is_device_unavailable_without_the_raw_error(outlet):
     assert outlet.instances[0].closed
 
 
+async def test_a_network_error_is_device_unavailable(outlet):
+    class Broken(FakeOutlet):
+        def status(self):
+            raise ConnectionResetError("reset by peer")
+
+    client_module.tinytuya.OutletDevice = Broken
+
+    with pytest.raises(DeviceUnavailable, match="'Ventilador' is not responding"):
+        await TuyaClient(KEYS).get_state(DEVICES["fan"])
+
+    assert Broken.instances[-1].closed
+
+
 @pytest.mark.parametrize(
     ("item", "response"),
     [("fan", {"foo": 1}), ("fan", {"dps": {}}), ("curtain", {"dps": {"1": "open"}}), ("fan", None)],

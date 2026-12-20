@@ -6,7 +6,7 @@ from automati.routers.smart_home import get_device_client
 from fakes import FakeClient
 
 
-API_KEY = "test-api-key"
+API_KEY = "test-api-key-0123456789"
 
 
 @pytest.fixture

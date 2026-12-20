@@ -107,7 +107,7 @@ Automati is built for a trusted home network, not the internet.
 
 The `docker run` command above binds to localhost on purpose; publishing the port on every interface exposes the API to the whole network. For remote access, use a VPN such as Tailscale or WireGuard instead of exposing the container.
 
-Logs are one JSON object per line, with the structured fields (`timer_id`, `dev_id`, `state`) as keys.
+The application logs are one JSON object per line, with the structured fields (`timer_id`, `dev_id`, `state`) as keys and the time in UTC. uvicorn prints its own startup and access lines as plain text.
 
 ---
 

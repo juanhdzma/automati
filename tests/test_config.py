@@ -18,6 +18,13 @@ def test_empty_variable_counts_as_missing(env, monkeypatch):
         load_settings()
 
 
+def test_a_short_api_key_is_refused(env, monkeypatch):
+    monkeypatch.setenv("API_KEY", "short")
+
+    with pytest.raises(RuntimeError, match="at least 16"):
+        load_settings()
+
+
 def test_each_device_gets_its_own_key(env):
     settings = load_settings()
 
@@ -26,7 +33,7 @@ def test_each_device_gets_its_own_key(env):
         "light": "fake-light-key",
         "curtain": "fake-curtain-key",
     }
-    assert settings.api_key == "test-api-key"
+    assert settings.api_key == "test-api-key-0123456789"
     assert settings.telegram_bot_token == "123:test-token"
     assert settings.telegram_chat_id == "42"
 

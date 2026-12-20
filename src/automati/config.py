@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from .logic.smart_home.devices import DEVICES
 
 DEFAULT_DB_PATH = "/data/automati.db"
+MIN_API_KEY_LENGTH = 16
 REQUIRED = (
     *(device.key_env for device in DEVICES.values()),
     "API_KEY",
@@ -48,6 +49,9 @@ def load_settings() -> Settings:
     missing = [name for name, value in env.items() if not value]
     if missing:
         raise RuntimeError(f"Missing environment variables: {', '.join(missing)}")
+
+    if len(env["API_KEY"]) < MIN_API_KEY_LENGTH:
+        raise RuntimeError(f"API_KEY must have at least {MIN_API_KEY_LENGTH} characters")
 
     return Settings(
         api_key=env["API_KEY"],

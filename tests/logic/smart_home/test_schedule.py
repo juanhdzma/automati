@@ -5,7 +5,7 @@ import pytest
 
 from automati.logic.smart_home import schedule
 from automati.logic.smart_home.devices import DEVICES
-from automati.logic.smart_home.errors import UnsupportedTimerItem
+from automati.logic.smart_home.errors import DeviceUnavailable, UnsupportedTimerItem
 from automati.logic.smart_home.store import TimerStatus, TimerStore
 from fakes import FakeClient
 
@@ -64,6 +64,35 @@ async def test_a_failing_store_switches_the_device_back_off(tmp_path):
         ("set_power", fan, True),
         ("set_power", fan, False),
     ]
+
+
+async def test_a_failing_rollback_does_not_hide_the_store_error(tmp_path):
+    store = _store(tmp_path)
+    client = FakeClient(["off"])
+    store.close()
+    real_set_power = client.set_power
+
+    async def set_power(device, on):
+        if not on:
+            raise DeviceUnavailable("off failed")
+        await real_set_power(device, on)
+
+    client.set_power = set_power
+
+    with pytest.raises(sqlite3.ProgrammingError):
+        await schedule.start_timer(client, store, "fan", seconds=60, clock=lambda: NOW)
+
+
+async def test_a_timer_of_an_unknown_item_fails_without_blocking_the_others(tmp_path):
+    store, client = _store(tmp_path), FakeClient(["on"])
+    ghost = store.add(item="ghost", seconds=10, now=NOW)
+    fan = store.add(item="fan", seconds=11, now=NOW)
+
+    await schedule.run_due(client, store, now=NOW + 30)
+
+    failed = store.get(ghost.id)
+    assert (failed.status, failed.detail) == ("failed", "KeyError: 'ghost'")
+    assert store.get(fan.id).status == "done"
 
 
 async def test_run_due_turns_off_a_due_timer(tmp_path):

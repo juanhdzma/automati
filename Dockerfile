@@ -1,4 +1,4 @@
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 # Unbuffered so uvicorn logs show up in Portainer in real time.
 ENV PYTHONUNBUFFERED=1 \

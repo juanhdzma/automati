@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -17,6 +18,7 @@ from .logic.smart_home.store import TimerStore
 from .logic.smart_home.tv import TvRemote
 from .logic.telegram.client import TelegramClient, TelegramError, build_http_client
 from .routers import smart_home, telegram
+from .routers.auth import ApiKeyMiddleware
 
 logger = logging.getLogger(__name__)
 _STANDARD_RECORD_FIELDS = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
@@ -25,7 +27,7 @@ _STANDARD_RECORD_FIELDS = set(logging.makeLogRecord({}).__dict__) | {"message", 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload = {
-            "time": self.formatTime(record),
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="seconds"),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -81,6 +83,7 @@ app = FastAPI(
     openapi_url=None,
 )
 
+app.add_middleware(ApiKeyMiddleware)
 app.include_router(smart_home.router)
 app.include_router(telegram.router)
 

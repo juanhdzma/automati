@@ -1,4 +1,4 @@
-from automati.logic.telegram.client import MAX_MESSAGE_LENGTH, TelegramError
+from automati.logic.telegram.client import TelegramError
 from automati.main import app
 from automati.routers.telegram import get_telegram_client
 from fakes import FakeTelegram
@@ -20,8 +20,8 @@ def test_text_length_limits_are_inclusive(client):
 
     assert client.post("/telegram/message", json={"text": ""}).status_code == 422
     assert client.post("/telegram/message", json={"text": "a"}).status_code == 200
-    assert client.post("/telegram/message", json={"text": "a" * MAX_MESSAGE_LENGTH}).status_code == 200
-    assert client.post("/telegram/message", json={"text": "a" * (MAX_MESSAGE_LENGTH + 1)}).status_code == 422
+    assert client.post("/telegram/message", json={"text": "a" * 4096}).status_code == 200
+    assert client.post("/telegram/message", json={"text": "a" * 4097}).status_code == 422
 
 
 def test_telegram_failure_is_502(client):

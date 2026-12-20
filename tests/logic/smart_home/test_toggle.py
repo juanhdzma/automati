@@ -49,6 +49,20 @@ async def test_set_power_sends_the_command_without_reading_the_state():
     assert (result.previous_state, result.state) == (None, "off")
 
 
+async def test_a_timer_off_waits_for_a_manual_toggle_on_the_same_device():
+    client = FakeClient(["off"])
+
+    await asyncio.gather(
+        toggle_logic.toggle(client, LIGHT), toggle_logic.set_power(client, LIGHT, on=False)
+    )
+
+    assert client.calls == [
+        ("get_state", LIGHT.dev_id),
+        ("set_power", LIGHT.dev_id, True),
+        ("set_power", LIGHT.dev_id, False),
+    ]
+
+
 async def test_concurrent_toggles_of_one_device_run_one_after_the_other():
     client = FakeClient(["off", "on"])
 

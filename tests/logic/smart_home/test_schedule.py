@@ -151,7 +151,9 @@ async def test_runner_purges_old_finished_timers_on_start(tmp_path, monkeypatch)
     monkeypatch.setattr(schedule, "TICK_SECONDS", 0.005)
     store = _store(tmp_path)
     old = store.add(item="fan", seconds=10, now=NOW)
+    recent = store.add(item="light", seconds=200, now=NOW)
     store.mark(old.id, TimerStatus.DONE)
+    store.mark(recent.id, TimerStatus.DONE)
     clock = lambda: NOW + schedule.RETENTION_SECONDS + 100  # noqa: E731
 
     task = asyncio.create_task(schedule.runner(FakeClient(["on"]), store, clock=clock))
@@ -159,3 +161,5 @@ async def test_runner_purges_old_finished_timers_on_start(tmp_path, monkeypatch)
         await _wait_for(lambda: store.get(old.id) is None)
     finally:
         task.cancel()
+
+    assert store.get(recent.id).status == "done"

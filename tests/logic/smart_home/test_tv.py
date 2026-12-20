@@ -63,6 +63,29 @@ async def test_connection_failures_are_unavailable(remote, error):
     assert remote.instances[0].disconnected
 
 
+def test_hardware_timings_keep_their_calibrated_values():
+    assert tv_module.PRESS_SECONDS == 0.2
+    assert tv_module.SETTLE_SECONDS == 1
+    assert tv_module.CONNECT_TIMEOUT_SECONDS == 5
+
+
+async def test_power_is_held_then_the_connection_settles(remote, monkeypatch):
+    sleeps = []
+    real_sleep = asyncio.sleep
+
+    async def spy(seconds):
+        sleeps.append(seconds)
+        await real_sleep(0)
+
+    monkeypatch.setattr(tv_module.asyncio, "sleep", spy)
+    monkeypatch.setattr(tv_module, "PRESS_SECONDS", 0.2)
+    monkeypatch.setattr(tv_module, "SETTLE_SECONDS", 1)
+
+    await tv().toggle()
+
+    assert sleeps == [0.2, 1]
+
+
 async def test_a_connection_that_hangs_times_out(remote, monkeypatch):
     monkeypatch.setattr(tv_module, "CONNECT_TIMEOUT_SECONDS", 0.01)
     remote.connect_delay = 5

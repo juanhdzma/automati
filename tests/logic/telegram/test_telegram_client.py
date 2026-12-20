@@ -3,7 +3,12 @@ import logging
 import httpx2
 import pytest
 
-from automati.logic.telegram.client import TelegramClient, TelegramError, build_http_client
+from automati.logic.telegram.client import (
+    MAX_MESSAGE_LENGTH,
+    TelegramClient,
+    TelegramError,
+    build_http_client,
+)
 
 BASE_URL = "https://api.telegram.org/bot123:secret"
 
@@ -68,3 +73,8 @@ def test_http_client_targets_the_bot_api_with_the_token():
     http = build_http_client("123:secret")
 
     assert str(http.base_url).rstrip("/") == BASE_URL
+    assert http.timeout.read == 15.0
+
+
+def test_message_limit_is_the_telegram_one():
+    assert MAX_MESSAGE_LENGTH == 4096

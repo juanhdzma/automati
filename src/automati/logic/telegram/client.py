@@ -28,11 +28,11 @@ class TelegramClient:
                 "/sendMessage", json={"chat_id": self._chat_id, "text": text}
             )
         except httpx2.HTTPError as exc:
-            # El mensaje de httpx2 trae la URL, que lleva el token del bot: no se propaga.
+            # The httpx2 message carries the URL, which holds the bot token: it is not propagated.
             raise TelegramError(type(exc).__name__) from None
         if not resp.is_success:
             logger.warning(
-                "Telegram rechazo el mensaje",
+                "Telegram rejected the message",
                 extra={"status": resp.status_code, "body": resp.text[:200]},
             )
             raise TelegramError(f"HTTP {resp.status_code}")
@@ -40,6 +40,6 @@ class TelegramClient:
         try:
             message_id = resp.json()["result"]["message_id"]
         except (ValueError, KeyError, TypeError):
-            raise TelegramError("respuesta inesperada") from None
-        logger.info("Mensaje enviado a Telegram", extra={"message_id": message_id})
+            raise TelegramError("unexpected response") from None
+        logger.info("Message sent to Telegram", extra={"message_id": message_id})
         return message_id

@@ -9,9 +9,15 @@ from ..logic.smart_home.devices import ITEMS, TIMER_ITEMS, State
 from ..logic.smart_home.schedule import MAX_TIMER_SECONDS, start_timer
 from ..logic.smart_home.store import TimerStore
 from ..logic.smart_home.tv import TvRemote
-from .errors import DEVICE_UNAVAILABLE
+from .auth import require_api_key
+from .errors import COMMON_ERRORS, DEVICE_UNAVAILABLE
 
-router = APIRouter(prefix="/smart-home", tags=["smart-home"])
+router = APIRouter(
+    prefix="/smart-home",
+    tags=["smart-home"],
+    dependencies=[Depends(require_api_key)],
+    responses=COMMON_ERRORS,
+)
 
 Item = Enum("Item", {k: k for k in ITEMS}, type=str)
 TimerItem = Enum("TimerItem", {k: k for k in TIMER_ITEMS}, type=str)
@@ -46,11 +52,14 @@ def get_timer_store(request: Request) -> TimerStore:
 @router.post("/toggle", response_model=ToggleResponse, responses=DEVICE_UNAVAILABLE)
 async def toggle_item(
     item: Item,
+    state: State | None = Query(
+        default=None, description="Desired state. Without it the current state is flipped"
+    ),
     client: TuyaClient = Depends(get_device_client),
     tv_remote: TvRemote = Depends(get_tv_remote),
 ) -> ToggleResponse:
-    """Invierte el estado de un device: `POST /smart-home/toggle?item=light`."""
-    result = await service.toggle_item(item.value, client, tv_remote)
+    """Flips a device, or sets it to a state: `POST /smart-home/toggle?item=light&state=on`."""
+    result = await service.toggle_item(item.value, state, client, tv_remote)
 
     return ToggleResponse(
         item=item.value,
@@ -63,11 +72,11 @@ async def toggle_item(
 @router.post("/timer", response_model=TimerResponse, responses=DEVICE_UNAVAILABLE)
 async def timer_item(
     item: TimerItem,
-    seconds: int = Query(gt=0, le=MAX_TIMER_SECONDS, description="Cuanto tiempo queda prendido"),
+    seconds: int = Query(gt=0, le=MAX_TIMER_SECONDS, description="How long it stays on, in seconds"),
     client: TuyaClient = Depends(get_device_client),
     store: TimerStore = Depends(get_timer_store),
 ) -> TimerResponse:
-    """Prende un device y lo apaga solo despues: `POST /smart-home/timer?item=fan&seconds=1800`."""
+    """Turns a device on and off again later: `POST /smart-home/timer?item=fan&seconds=1800`."""
     result = await start_timer(client, store, item.value, seconds)
 
     return TimerResponse(

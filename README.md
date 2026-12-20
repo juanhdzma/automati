@@ -15,7 +15,7 @@
 **Who it's for:** me. It is wired to my own devices, accounts and habits. Take it as a starting point for your own, not as something to install as-is.
 
 > [!WARNING]
-> There is no authentication: anyone who reaches the container can run every automation, devices and Telegram included. Keep it on an internal network only. Details in [Security](#security).
+> Every endpoint except `/health` needs the shared `X-API-Key` header, but the service is still built for a trusted home network, not the internet. Details in [Security](#security).
 
 [Features](#features) · [How do I…](#how-do-i) · [Running](#running) · [Configuration](#configuration) · [Documentation](#documentation) · [Security](#security) · [License](LICENSE)
 
@@ -28,14 +28,14 @@
 - Get a 503 in seconds when a device is offline, never a silent no-op
 
 ```bash
-curl -X POST 'http://automati:8000/smart-home/toggle?item=fan'
+curl -X POST -H "X-API-Key: $API_KEY" 'http://automati:8000/smart-home/toggle?item=fan'
 # {"item": "fan", "label": "Ventilador", "previous_state": "off", "state": "on"}
 
-curl -X POST 'http://automati:8000/smart-home/timer?item=fan&seconds=1800'
+curl -X POST -H "X-API-Key: $API_KEY" 'http://automati:8000/smart-home/timer?item=fan&seconds=1800'
 # {"item": "fan", "label": "Ventilador", "state": "on", "off_in_seconds": 1800}
 ```
 
-`item` is `light`, `fan`, `curtain` or `tv` for toggle, and only the switches (`light`, `fan`) for timer. `seconds` goes from 1 to 86400. Errors: `422` for an unknown item or out-of-range seconds, `503` when the device doesn't answer, answers something unexpected, has the wrong key, or (the TV) has no `TV_HOST` or isn't paired. The `503` detail never includes the raw device error; it goes to the logs.
+`item` is `light`, `fan`, `curtain` or `tv` for toggle, and only the switches (`light`, `fan`) for timer. Toggle flips the current state; add `state=on|off` (`open|closed` for the curtain) to set it instead, which is safe to repeat: a device already in that state gets no command. `seconds` goes from 1 to 86400. Errors, always as `{"detail": "..."}`: `401` for a missing or wrong key, `422` for an unknown item, a state the device doesn't have or out-of-range seconds, `503` when the device doesn't answer, answers something unexpected, has the wrong key, or (the TV) has no `TV_HOST` or isn't paired. The `503` detail never includes the raw device error; it goes to the logs.
 
 **Telegram**
 
@@ -43,13 +43,13 @@ curl -X POST 'http://automati:8000/smart-home/timer?item=fan&seconds=1800'
 - The chat comes from `TELEGRAM_CHAT_ID`, never from the request
 
 ```bash
-curl -X POST http://automati:8000/telegram/message -H 'Content-Type: application/json' -d '{"text": "hola"}'
+curl -X POST http://automati:8000/telegram/message -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' -d '{"text": "hola"}'
 # {"message_id": 7}
 ```
 
 `text` must be 1 to 4096 characters (`422` otherwise); `502` when Telegram fails, rejects the message or answers something unexpected.
 
-The full schema is in Swagger at `/docs` once the service is running. `GET /health` is the container healthcheck and never touches devices.
+`GET /health` is the container healthcheck: it needs no key and never touches devices. There is no Swagger UI; the contract is described here.
 
 ## How do I…
 
@@ -79,6 +79,7 @@ Copy `.env.example` to `.env`, which documents every variable. With `docker run 
 
 | Variable | Required | Meaning |
 |---|---|---|
+| `API_KEY` | Yes | Shared secret for the `X-API-Key` header |
 | `TUYA_KEY_FAN`, `TUYA_KEY_LIGHT`, `TUYA_KEY_CURTAIN` | Yes | Local key of each Tuya device |
 | `TELEGRAM_BOT_TOKEN` | Yes | From @BotFather |
 | `TELEGRAM_CHAT_ID` | Yes | The only chat that receives messages; it must have sent `/start` to the bot |
@@ -99,7 +100,7 @@ Device IDs, IPs and protocol versions are not configuration: they live in `src/a
 
 Automati is built for a trusted home network, not the internet.
 
-- **No auth, no users, no rate limiting.** Anyone who reaches the container can call every automation: toggle the devices, message the Telegram chat. That is deliberate for a LAN-only service; it stops being acceptable the moment the network has internet ingress.
+- **One shared key, no users, no rate limiting.** Every endpoint except `/health` needs `X-API-Key`; without it nothing reaches a device or Telegram, which also stops a web page in a browser on the LAN from firing requests. Anyone who has the key can call every automation, and it stops being acceptable the moment the network has internet ingress.
 - **The compose file publishes no ports and joins no network.** Whoever deploys it attaches it to an internal network on purpose.
 - **The local keys control the devices** from any machine on the LAN. They live only in env vars, never in the repo, tests or examples. A leaked key is rotated by re-pairing the device.
 - **The Telegram chat is fixed.** A `chat_id` parameter would let anyone use the bot against any chat.

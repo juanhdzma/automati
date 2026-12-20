@@ -61,7 +61,7 @@ def test_a_new_timer_supersedes_the_pending_one_of_the_same_item(tmp_path):
     assert {t.id for t in store.pending()} == {second.id, other_item.id}
     assert store.pending_count() == 2
     replaced = store.get(first.id)
-    assert (replaced.status, replaced.detail) == ("superseded", f"reemplazado por {second.id}")
+    assert (replaced.status, replaced.detail) == ("superseded", f"replaced by {second.id}")
 
 
 def test_purge_removes_only_finished_timers_older_than_the_limit(tmp_path):

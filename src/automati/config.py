@@ -6,6 +6,7 @@ from .logic.smart_home.devices import DEVICES
 DEFAULT_DB_PATH = "/data/automati.db"
 REQUIRED = (
     *(device.key_env for device in DEVICES.values()),
+    "API_KEY",
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
 )
@@ -20,6 +21,7 @@ class TvSettings:
 
 @dataclass(frozen=True)
 class Settings:
+    api_key: str
     tuya_keys: dict[str, str]
     telegram_bot_token: str
     telegram_chat_id: str
@@ -45,9 +47,10 @@ def load_settings() -> Settings:
 
     missing = [name for name, value in env.items() if not value]
     if missing:
-        raise RuntimeError(f"Faltan variables de entorno: {', '.join(missing)}")
+        raise RuntimeError(f"Missing environment variables: {', '.join(missing)}")
 
     return Settings(
+        api_key=env["API_KEY"],
         tuya_keys={item: env[device.key_env] for item, device in DEVICES.items()},
         telegram_bot_token=env["TELEGRAM_BOT_TOKEN"],
         telegram_chat_id=env["TELEGRAM_CHAT_ID"],

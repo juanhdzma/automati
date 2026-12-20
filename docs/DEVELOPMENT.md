@@ -2,10 +2,10 @@
 
 ## Setup
 
-Python 3.12, the same version as the image and CI.
+Python 3.14, the same version as the image and CI.
 
 ```bash
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
@@ -45,7 +45,7 @@ The curtain position updates only when the motor stops, about 25 s later. Wait a
 
 ## Conventions
 
-- Code, names and files in English; log lines and error messages in Spanish, like the existing ones.
+- Code, names, files, comments, log lines and error messages in English. Device labels returned by the API are the exception.
 - Logs go through `logging` with `extra={...}` for the structured fields: the JSON formatter in `main.py` prints them.
 - No comments, except the why of a non-obvious workaround.
 - Routers validate and format; device and API access lives in `logic/`.

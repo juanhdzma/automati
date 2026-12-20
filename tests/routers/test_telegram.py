@@ -32,4 +32,4 @@ def test_telegram_failure_is_502(client):
     resp = client.post("/telegram/message", json={"text": "hola"})
 
     assert resp.status_code == 502
-    assert resp.json() == {"detail": "Telegram no respondio: ConnectError"}
+    assert resp.json() == {"detail": "Telegram did not respond: ConnectError"}

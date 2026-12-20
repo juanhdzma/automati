@@ -57,7 +57,7 @@ class TimerStore:
                 "UPDATE timers SET status = ?, detail = ? WHERE item = ? AND status = ?",
                 (
                     TimerStatus.SUPERSEDED.value,
-                    f"reemplazado por {timer.id}",
+                    f"replaced by {timer.id}",
                     item,
                     TimerStatus.PENDING.value,
                 ),

@@ -6,13 +6,13 @@ GitHub Actions runs the tests and publishes `ghcr.io/juanhdzma/automati:latest` 
 
 `docker-compose.yml` in this repo is the base. It fails on `up` if a required variable is missing, drops all capabilities, forbids privilege escalation and rotates the container logs (3 files of 10 MB). The healthcheck lives in the `Dockerfile`.
 
-It publishes no ports and joins no network on purpose. Attach it to an internal network (a `docker-compose.override.yml` or the stack config in Portainer). The API is then at `http://automati:8000`, with Swagger at `/docs`.
+It publishes no ports and joins no network on purpose. Attach it to an internal network (a `docker-compose.override.yml` or the stack config in Portainer). The API is then at `http://automati:8000`, and every request except `/health` must send the `X-API-Key` header.
 
 The container must be able to reach the device IPs on the LAN (TCP 6668 for Tuya, 6466 and 6467 for the TV). A regular bridge network does, since outbound traffic is routed through the host. No ports need to be opened on the host firewall.
 
 ## Environment
 
-Upload a `stack.env` with the variables from the [Configuration](../README.md#configuration) section. `DB_PATH` keeps its default, `/data/automati.db`.
+Upload a `stack.env` with the variables from the [Configuration](../README.md#configuration) section, including `API_KEY` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Every Shortcut must send it in the `X-API-Key` header. `DB_PATH` keeps its default, `/data/automati.db`.
 
 Tuya keys contain characters such as `#`, `*` and `|`. Wrap each value in single quotes so `#` isn't read as a comment. If a device answers 503 with a key error after deploying, check how the value was loaded.
 

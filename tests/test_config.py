@@ -26,6 +26,7 @@ def test_each_device_gets_its_own_key(env):
         "light": "fake-light-key",
         "curtain": "fake-curtain-key",
     }
+    assert settings.api_key == "test-api-key"
     assert settings.telegram_bot_token == "123:test-token"
     assert settings.telegram_chat_id == "42"
 

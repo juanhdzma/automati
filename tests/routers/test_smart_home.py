@@ -17,6 +17,23 @@ def test_toggle_returns_the_full_contract(client):
     }
 
 
+def test_toggle_with_a_desired_state_is_idempotent(client):
+    app.dependency_overrides[get_device_client] = lambda: FakeClient(["on"])
+
+    resp = client.post("/smart-home/toggle", params={"item": "fan", "state": "on"})
+
+    assert resp.json() == {
+        "item": "fan", "label": "Ventilador", "previous_state": "on", "state": "on"
+    }
+
+
+def test_toggle_rejects_a_state_the_device_does_not_have(client):
+    resp = client.post("/smart-home/toggle", params={"item": "fan", "state": "open"})
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "'Ventilador' accepts on or off, not open"
+
+
 def test_toggle_curtain_uses_open_and_closed(client):
     app.dependency_overrides[get_device_client] = lambda: FakeClient(["open"])
 
@@ -93,4 +110,4 @@ def test_device_unavailable_is_503(client, path):
     resp = client.post(path, params={"item": "fan", "seconds": 60})
 
     assert resp.status_code == 503
-    assert resp.json() == {"detail": f"'{DEVICES['fan'].label}' no responde"}
+    assert resp.json() == {"detail": f"'{DEVICES['fan'].label}' is not responding"}

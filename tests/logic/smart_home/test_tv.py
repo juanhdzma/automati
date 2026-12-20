@@ -4,7 +4,8 @@ import pytest
 from androidtvremote2 import CannotConnect, ConnectionClosed, InvalidAuth
 
 from automati.logic.smart_home import tv as tv_module
-from automati.logic.smart_home.errors import DeviceUnavailable
+from automati.logic.smart_home.devices import State
+from automati.logic.smart_home.errors import DeviceUnavailable, InvalidDesiredState
 from automati.logic.smart_home.tv import TvRemote
 from fakes import FakeRemote
 
@@ -40,10 +41,40 @@ async def test_toggle_presses_power_and_reports_the_new_state(remote, is_on, pre
     assert remote.instances[0].disconnected
 
 
+@pytest.mark.parametrize(
+    ("is_on", "desired", "presses"),
+    [(False, State.ON, 2), (True, State.OFF, 2), (True, State.ON, 0), (False, State.OFF, 0)],
+)
+async def test_a_desired_state_only_presses_power_when_it_differs(remote, is_on, desired, presses):
+    remote.is_on = is_on
+
+    result = await tv().toggle(desired)
+
+    assert len(remote.instances[0].keys) == presses
+    assert result.state == desired
+    assert remote.instances[0].disconnected
+
+
+async def test_a_state_the_tv_cannot_take_is_rejected_without_connecting(remote):
+    with pytest.raises(InvalidDesiredState):
+        await tv().toggle(State.OPEN)
+
+    assert remote.instances == []
+
+
+async def test_an_unknown_power_state_is_unavailable_and_presses_nothing(remote):
+    remote.is_on = None
+
+    with pytest.raises(DeviceUnavailable, match="does not report its state"):
+        await tv().toggle()
+
+    assert remote.instances[0].keys == []
+
+
 async def test_unpaired_tv_is_unavailable_and_gets_no_key(remote):
     remote.connect_error = InvalidAuth()
 
-    with pytest.raises(DeviceUnavailable, match="emparejada"):
+    with pytest.raises(DeviceUnavailable, match="not paired"):
         await tv().toggle()
 
     assert remote.instances[0].keys == []
@@ -57,7 +88,7 @@ async def test_unpaired_tv_is_unavailable_and_gets_no_key(remote):
 async def test_connection_failures_are_unavailable(remote, error):
     remote.connect_error = error
 
-    with pytest.raises(DeviceUnavailable, match=f"no responde: {type(error).__name__}"):
+    with pytest.raises(DeviceUnavailable, match=f"is not responding: {type(error).__name__}"):
         await tv().toggle()
 
     assert remote.instances[0].disconnected

@@ -31,7 +31,7 @@ async def start_timer(
     try:
         store.add(item=item, seconds=seconds, now=clock())
     except Exception:
-        logger.exception("No se pudo guardar el timer, se apaga el device", extra={"item": item})
+        logger.exception("Could not store the timer, switching the device back off", extra={"item": item})
         await set_power(client, device, on=False)
         raise
     return result
@@ -40,24 +40,24 @@ async def start_timer(
 async def run_due(client: TuyaClient, store: TimerStore, now: float) -> None:
     for timer in store.due(now):
         late = now - timer.run_at
-        # Tras un corte largo, apagar horas tarde no cumple ninguna intencion: se descarta.
+        # After a long outage, turning something off hours late matches no one's intent: drop it.
         if late > MAX_LATE_SECONDS:
             logger.warning(
-                "Timer vencido hace demasiado, se descarta",
+                "Timer expired too long ago, dropped",
                 extra={"timer_id": timer.id, "late_seconds": round(late)},
             )
-            store.mark(timer.id, TimerStatus.EXPIRED, f"vencio hace {round(late)}s")
+            store.mark(timer.id, TimerStatus.EXPIRED, f"expired {round(late)}s ago")
             continue
 
         device = DEVICES[timer.item]
-        # No se reintenta: no se sabe si el comando anterior llego al device.
+        # Not retried: there is no way to know whether the previous command reached the device.
         try:
             await set_power(client, device, on=False)
         except Exception as exc:
-            logger.exception("Timer fallo", extra={"timer_id": timer.id})
+            logger.exception("Timer failed", extra={"timer_id": timer.id})
             store.mark(timer.id, TimerStatus.FAILED, f"{type(exc).__name__}: {exc}")
         else:
-            logger.info("Timer aplicado", extra={"timer_id": timer.id, "item": timer.item})
+            logger.info("Timer applied", extra={"timer_id": timer.id, "item": timer.item})
             store.mark(timer.id, TimerStatus.DONE)
 
 
@@ -66,16 +66,16 @@ async def runner(
 ) -> None:
     purged = store.purge_finished(clock() - RETENTION_SECONDS)
     if purged:
-        logger.info("Timers terminados purgados", extra={"count": purged})
+        logger.info("Finished timers purged", extra={"count": purged})
 
     pending_count = store.pending_count()
     if pending_count:
-        logger.info("Timers pendientes recuperados del store", extra={"count": pending_count})
+        logger.info("Pending timers recovered from the store", extra={"count": pending_count})
 
     while True:
         try:
             await run_due(client, store, clock())
         except Exception:
-            # Si el loop muere, los apagados pendientes quedan colgados en silencio.
-            logger.exception("Error en el loop del scheduler")
+            # If the loop dies, pending turn-offs would hang silently.
+            logger.exception("Error in the scheduler loop")
         await asyncio.sleep(TICK_SECONDS)

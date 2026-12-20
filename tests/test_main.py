@@ -5,8 +5,12 @@ import sqlite3
 
 import pytest
 
+from fastapi.testclient import TestClient
+
 from automati.logic.smart_home.devices import DEVICES
 from automati.main import JsonFormatter, app, lifespan
+from automati.routers.smart_home import get_device_client
+from conftest import API_KEY
 
 
 def test_health_answers_ok_without_touching_devices(client):
@@ -69,18 +73,53 @@ def test_httpx2_does_not_log_the_telegram_url():
     assert logging.getLogger("httpx2").level == logging.WARNING
 
 
-def test_openapi_documents_responses_and_errors(client):
-    paths = client.get("/openapi.json").json()["paths"]
-    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+def test_openapi_documents_responses_errors_and_the_api_key():
+    spec = app.openapi()
+    paths, schemas = spec["paths"], spec["components"]
 
-    assert {"200", "422", "503"} <= set(paths["/smart-home/toggle"]["post"]["responses"])
-    assert {"200", "422", "503"} <= set(paths["/smart-home/timer"]["post"]["responses"])
-    assert {"200", "422", "502"} <= set(paths["/telegram/message"]["post"]["responses"])
-    assert schemas["State"]["enum"] == ["on", "off", "open", "closed"]
-    assert set(schemas["ToggleResponse"]["properties"]) == {
+    for path in ("/smart-home/toggle", "/smart-home/timer"):
+        assert {"200", "401", "422", "503"} <= set(paths[path]["post"]["responses"])
+    assert {"200", "401", "422", "502"} <= set(paths["/telegram/message"]["post"]["responses"])
+    assert "security" not in paths["/health"]["get"]
+    assert paths["/smart-home/toggle"]["post"]["security"] == [{"APIKeyHeader": []}]
+    assert schemas["securitySchemes"]["APIKeyHeader"]["name"] == "X-API-Key"
+    assert schemas["schemas"]["State"]["enum"] == ["on", "off", "open", "closed"]
+    assert set(schemas["schemas"]["ToggleResponse"]["properties"]) == {
         "item", "label", "previous_state", "state"
     }
-    assert set(schemas["TimerResponse"]["properties"]) == {
+    assert set(schemas["schemas"]["TimerResponse"]["properties"]) == {
         "item", "label", "state", "off_in_seconds"
     }
-    assert set(schemas["MessageResponse"]["properties"]) == {"message_id"}
+    assert set(schemas["schemas"]["MessageResponse"]["properties"]) == {"message_id"}
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_interactive_docs_are_not_served(client, path):
+    assert client.get(path).status_code == 404
+
+
+def test_validation_errors_use_a_single_detail_string_without_echoing_the_input(client):
+    resp = client.post("/telegram/message", json={"text": "x" * 5000})
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"].startswith("text: ")
+    assert "xxxx" not in resp.text
+
+    resp = client.post("/smart-home/toggle", params={"item": "microwave"})
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"].startswith("item: ")
+
+
+def test_unexpected_errors_are_json_and_hide_the_exception(env):
+    class Boom:
+        def lock(self, device):
+            raise RuntimeError("secret internals")
+
+    app.dependency_overrides[get_device_client] = lambda: Boom()
+    with TestClient(app, headers={"X-API-Key": API_KEY}, raise_server_exceptions=False) as c:
+        resp = c.post("/smart-home/toggle", params={"item": "fan"})
+    app.dependency_overrides.clear()
+
+    assert resp.status_code == 500
+    assert resp.json() == {"detail": "Internal error"}

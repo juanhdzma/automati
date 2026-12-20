@@ -30,7 +30,7 @@ class FakeClient:
 
     def _raise_if_offline(self, device, state: str) -> None:
         if state == "unavailable" or device.dev_id in self._unavailable:
-            raise DeviceUnavailable(f"'{device.label}' no responde")
+            raise DeviceUnavailable(f"'{device.label}' is not responding")
 
 
 class FakeOutlet:

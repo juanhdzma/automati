@@ -4,6 +4,7 @@ services:
     container_name: automati
     restart: unless-stopped
     environment:
+      API_KEY: ${API_KEY:?API_KEY is required}
       TUYA_KEY_FAN: ${TUYA_KEY_FAN:?TUYA_KEY_FAN is required}
       TUYA_KEY_LIGHT: ${TUYA_KEY_LIGHT:?TUYA_KEY_LIGHT is required}
       TUYA_KEY_CURTAIN: ${TUYA_KEY_CURTAIN:?TUYA_KEY_CURTAIN is required}
@@ -12,6 +13,11 @@ services:
       TV_HOST: ${TV_HOST:-}
     volumes:
       - db:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 100
     cap_drop:
       - ALL
     security_opt:

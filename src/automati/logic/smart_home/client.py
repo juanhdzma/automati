@@ -27,7 +27,7 @@ class TuyaClient:
             else:
                 active = bool(response["dps"]["1"])
         except (KeyError, TypeError):
-            raise DeviceUnavailable(f"'{device.label}' respondio algo inesperado") from None
+            raise DeviceUnavailable(f"'{device.label}' answered something unexpected") from None
         active_state, inactive_state = STATES[device.kind]
         return active_state if active else inactive_state
 
@@ -39,7 +39,7 @@ class TuyaClient:
         else:
             await asyncio.to_thread(self._run, device, lambda d: d.set_status(on))
 
-    # Cada device acepta una sola conexion TCP: se abre y se cierra en cada comando.
+    # Each device accepts a single TCP connection: it is opened and closed on every command.
     def _run(self, device: Device, command: Callable[[tinytuya.OutletDevice], Any]) -> Any:
         tuya = tinytuya.OutletDevice(
             dev_id=device.dev_id,
@@ -54,11 +54,11 @@ class TuyaClient:
             response = command(tuya)
         finally:
             tuya.close()
-        # tinytuya no lanza si el device esta offline: devuelve un dict con "Error".
+        # tinytuya does not raise when a device is offline: it returns a dict with "Error".
         if isinstance(response, dict) and "Error" in response:
             logger.warning(
-                "Device respondio con error",
+                "Device answered with an error",
                 extra={"dev_id": device.dev_id, "error": response["Error"]},
             )
-            raise DeviceUnavailable(f"'{device.label}' no responde")
+            raise DeviceUnavailable(f"'{device.label}' is not responding")
         return response

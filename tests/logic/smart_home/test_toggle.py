@@ -3,8 +3,8 @@ import asyncio
 import pytest
 
 from automati.logic.smart_home import toggle as toggle_logic
-from automati.logic.smart_home.devices import DEVICES
-from automati.logic.smart_home.errors import DeviceUnavailable
+from automati.logic.smart_home.devices import DEVICES, State
+from automati.logic.smart_home.errors import DeviceUnavailable, InvalidDesiredState
 from fakes import FakeClient
 
 LIGHT = DEVICES["light"]
@@ -29,6 +29,40 @@ async def test_toggle_flips_the_current_state(device, current, on, result_state)
     assert (result.label, result.previous_state, result.state) == (
         device.label, current, result_state
     )
+
+
+@pytest.mark.parametrize(
+    ("device", "current", "desired", "expected_calls", "result_state"),
+    [
+        (LIGHT, "off", "on", [True], "on"),
+        (LIGHT, "on", "off", [False], "off"),
+        (LIGHT, "on", "on", [], "on"),
+        (LIGHT, "off", "off", [], "off"),
+        (CURTAIN, "closed", "open", [True], "open"),
+        (CURTAIN, "open", "open", [], "open"),
+    ],
+)
+async def test_a_desired_state_is_idempotent(
+    device, current, desired, expected_calls, result_state
+):
+    client = FakeClient([current])
+
+    result = await toggle_logic.toggle(client, device, State(desired))
+
+    assert [c[2] for c in client.calls if c[0] == "set_power"] == expected_calls
+    assert (result.previous_state, result.state) == (current, result_state)
+
+
+@pytest.mark.parametrize(("device", "desired"), [(LIGHT, State.OPEN), (CURTAIN, State.ON)])
+async def test_a_desired_state_of_another_kind_is_rejected_before_touching_the_device(
+    device, desired
+):
+    client = FakeClient(["off"])
+
+    with pytest.raises(InvalidDesiredState):
+        await toggle_logic.toggle(client, device, desired)
+
+    assert client.calls == []
 
 
 async def test_unavailable_device_gets_no_command():

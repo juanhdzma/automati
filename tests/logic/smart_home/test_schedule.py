@@ -102,7 +102,7 @@ async def test_a_timer_past_the_limit_expires_without_touching_the_device(tmp_pa
     await schedule.run_due(client, store, now=NOW + 10 + schedule.MAX_LATE_SECONDS + 1)
 
     expired = store.get(timer.id)
-    assert (expired.status, expired.detail) == ("expired", "vencio hace 3601s")
+    assert (expired.status, expired.detail) == ("expired", "expired 3601s ago")
     assert client.calls == []
 
 
@@ -116,7 +116,7 @@ async def test_an_offline_device_fails_its_timer_but_not_the_others(tmp_path):
 
     failed = store.get(fan.id)
     assert failed.status == "failed"
-    assert "no responde" in failed.detail
+    assert "is not responding" in failed.detail
     assert store.get(light.id).status == "done"
     assert ("set_power", DEVICES["light"].dev_id, False) in client.calls
 

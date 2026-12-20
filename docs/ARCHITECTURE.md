@@ -30,7 +30,7 @@ Routers never talk to devices and never compute anything, so every behavior is t
 src/automati/
   main.py                  App, lifespan (clients, scheduler task), error handlers, JSON logging
   config.py                Settings from env vars; fails at boot if one is missing
-  routers/                 smart_home, telegram; errors.py has the shared error schema
+  routers/                 smart_home, telegram; auth.py checks the API key; errors.py has the error schema
   logic/smart_home/
     devices.py             Registry: item -> dev_id, IP, protocol version, kind, key variable; states
     errors.py              DeviceUnavailable, UnsupportedTimerItem
@@ -62,7 +62,7 @@ The TV pairing certificate (`tv-cert.pem`, `tv-key.pem`) sits in the same direct
 | Local key | Per-device AES key for the Tuya local protocol. Changes when the device is re-paired. |
 | DP | Tuya data point. Switches use DP `1` (bool). The curtain uses DP `1` for the command and DP `3` for the position (100 open, 0 closed). |
 
-Logs and error messages are in Spanish; code is in English.
+Code, logs and error messages are in English. The device `label` returned by the API (Luz, Ventilador, Cortina) is data shown by the Shortcuts and stays in Spanish.
 
 ## Decision log
 
@@ -81,5 +81,6 @@ Logs and error messages are in Spanish; code is in English.
 | Timers can't be cancelled over HTTP | Turning off is idempotent: if the device was turned off by hand early, the scheduled off changes nothing. | No way to cancel a scheduled off without touching the database. |
 | A timer more than 1 hour late is dropped, not applied | After a long outage, turning something off hours late matches no one's intent. | It is marked `expired` with the delay, and the device stays on. |
 | A failed timer is not retried | There is no way to know whether the previous command reached the device. | It is marked `failed` with the error and logged. |
-| The Telegram chat is fixed by `TELEGRAM_CHAT_ID` | The service has no auth; a `chat_id` parameter would let anyone use the bot against any chat. | Messaging another chat needs a config change. |
-| No authentication | It runs only on an internal network; auth would be machinery to maintain that no one asked for. | Anyone who reaches the container controls the house. See Security in the README. |
+| The Telegram chat is fixed by `TELEGRAM_CHAT_ID` | A `chat_id` parameter would let anyone with the key use the bot against any chat. | Messaging another chat needs a config change. |
+| One shared API key in `X-API-Key` | The mutating endpoints take no body, so a web page open on the LAN could fire them as simple cross-origin requests. A custom header forces a preflight that fails, and the key stops direct callers too. | Shortcuts must send the header, and the key lives in the stack env. Anyone with the key controls the house. |
+| No Swagger UI, ReDoc or `openapi.json` | They would serve the full contract and a request runner to anyone who reaches the container. | The contract lives in the README; `app.openapi()` still builds it for tests. |

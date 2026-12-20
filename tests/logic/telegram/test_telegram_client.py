@@ -65,7 +65,7 @@ async def test_network_error_does_not_leak_the_token():
     ],
 )
 async def test_unexpected_success_body_is_a_telegram_error(response):
-    with pytest.raises(TelegramError, match="respuesta inesperada"):
+    with pytest.raises(TelegramError, match="unexpected response"):
         await _client(lambda request: response).send_message("hola")
 
 

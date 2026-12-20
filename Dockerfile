@@ -1,23 +1,21 @@
-FROM python:3.12-slim
+FROM python:3.14-slim
 
-# PYTHONUNBUFFERED para que los logs de uvicorn salgan en tiempo real en Portainer,
-# sin quedarse en el buffer hasta que el container muera.
+# Unbuffered so uvicorn logs show up in Portainer in real time.
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/src
 
 WORKDIR /app
 
-# Las dependencias van en su propia capa: mientras requirements.txt no cambie,
-# Docker reusa esta capa y no reinstala nada al editar el codigo.
+# Dependencies get their own layer: editing the code does not reinstall them.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src/ src/
 
-# El servicio no necesita root. Solo escribe en /data (SQLite de los jobs), que
-# se crea y chownea aca: si el volumen lo montara Docker sin dueno, el proceso
-# non-root reventaria con "attempt to write a readonly database".
+# The service only writes to /data (SQLite and the TV certificate). It is created and chowned
+# here: a volume mounted by Docker without an owner would make the non-root process fail with
+# "attempt to write a readonly database".
 RUN useradd --create-home --uid 1000 automati \
     && mkdir -p /data \
     && chown automati:automati /data

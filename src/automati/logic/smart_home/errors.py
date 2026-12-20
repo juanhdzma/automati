@@ -4,3 +4,7 @@ class DeviceUnavailable(Exception):
 
 class UnsupportedTimerItem(ValueError):
     pass
+
+
+class InvalidDesiredState(ValueError):
+    pass

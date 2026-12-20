@@ -57,7 +57,7 @@ async def test_error_dict_is_device_unavailable_without_the_raw_error(outlet):
     with pytest.raises(DeviceUnavailable) as exc_info:
         await TuyaClient(KEYS).get_state(DEVICES["fan"])
 
-    assert str(exc_info.value) == "'Ventilador' no responde"
+    assert str(exc_info.value) == "'Ventilador' is not responding"
     assert outlet.instances[0].closed
 
 
@@ -68,7 +68,7 @@ async def test_error_dict_is_device_unavailable_without_the_raw_error(outlet):
 async def test_unexpected_response_is_device_unavailable(outlet, item, response):
     outlet.response = response
 
-    with pytest.raises(DeviceUnavailable, match="respondio algo inesperado"):
+    with pytest.raises(DeviceUnavailable, match="answered something unexpected"):
         await TuyaClient(KEYS).get_state(DEVICES[item])
 
 

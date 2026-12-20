@@ -1,3 +1,4 @@
+import ipaddress
 import os
 from dataclasses import dataclass
 
@@ -23,11 +24,22 @@ class TvSettings:
 @dataclass(frozen=True)
 class Settings:
     api_key: str
+    trusted_clients: tuple
+    trusted_proxies: tuple
     tuya_keys: dict[str, str]
     telegram_bot_token: str
     telegram_chat_id: str
     db_path: str
     tv: TvSettings
+
+
+def parse_networks(name: str) -> tuple:
+    raw = os.getenv(name, "")
+    items = [item.strip() for item in raw.split(",") if item.strip()]
+    try:
+        return tuple(ipaddress.ip_network(item, strict=False) for item in items)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} is not a list of IPs or CIDR ranges: {exc}") from None
 
 
 def load_db_path() -> str:
@@ -55,6 +67,8 @@ def load_settings() -> Settings:
 
     return Settings(
         api_key=env["API_KEY"],
+        trusted_clients=parse_networks("TRUSTED_CLIENTS"),
+        trusted_proxies=parse_networks("TRUSTED_PROXIES"),
         tuya_keys={item: env[device.key_env] for item, device in DEVICES.items()},
         telegram_bot_token=env["TELEGRAM_BOT_TOKEN"],
         telegram_chat_id=env["TELEGRAM_CHAT_ID"],

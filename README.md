@@ -83,6 +83,8 @@ Copy `.env.example` to `.env`, which documents every variable. With `docker run 
 | `TUYA_KEY_FAN`, `TUYA_KEY_LIGHT`, `TUYA_KEY_CURTAIN` | Yes | Local key of each Tuya device |
 | `TELEGRAM_BOT_TOKEN` | Yes | From @BotFather |
 | `TELEGRAM_CHAT_ID` | Yes | The only chat that receives messages; it must have sent `/start` to the bot |
+| `TRUSTED_CLIENTS` | No | IPs or CIDR ranges allowed to call `/smart-home` without the key when they send `X-Client: widget` |
+| `TRUSTED_PROXIES` | No | Reverse proxy addresses whose `X-Real-IP` is believed, so `TRUSTED_CLIENTS` sees the real client |
 | `TV_HOST` | No | TV IP; without it, `item=tv` answers 503 |
 | `DB_PATH` | No | Timers database, default `/data/automati.db`; the TV certificate is stored in the same directory |
 
@@ -100,6 +102,7 @@ Device IDs, IPs and protocol versions are not configuration: they live in `src/a
 
 Automati is built for a trusted home network, not the internet.
 
+- **Trusted clients.** A widget app cannot hold a key, so `TRUSTED_CLIENTS` lets chosen addresses call `/smart-home` (never Telegram) with just the `X-Client: widget` header. Anyone using one of those addresses controls the devices, and `TRUSTED_PROXIES` should list only the reverse proxy: any other peer in that range could claim a trusted address.
 - **One shared key, no users, no rate limiting.** Every endpoint except `/health` needs `X-API-Key`; without it nothing reaches a device or Telegram, which also stops a web page in a browser on the LAN from firing requests. Anyone who has the key can call every automation, and it stops being acceptable the moment the network has internet ingress.
 - **The compose file publishes no ports and joins no network.** Whoever deploys it attaches it to an internal network on purpose.
 - **The local keys control the devices** from any machine on the LAN. They live only in env vars, never in the repo, tests or examples. A leaked key is rotated by re-pairing the device.

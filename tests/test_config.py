@@ -1,6 +1,8 @@
 import pytest
 
-from automati.config import REQUIRED, load_settings, load_tv_settings
+import ipaddress
+
+from automati.config import REQUIRED, load_settings, load_tv_settings, parse_networks
 
 
 @pytest.mark.parametrize("name", REQUIRED)
@@ -68,3 +70,34 @@ def test_tv_settings_do_not_need_the_other_variables(monkeypatch):
     monkeypatch.setenv("TV_HOST", "192.0.2.10")
 
     assert load_tv_settings().host == "192.0.2.10"
+
+
+def test_trusted_networks_are_parsed_from_a_comma_separated_list(monkeypatch):
+    monkeypatch.setenv("TRUSTED_CLIENTS", "192.168.78.10, 10.8.0.0/24,")
+
+    assert parse_networks("TRUSTED_CLIENTS") == (
+        ipaddress.ip_network("192.168.78.10/32"),
+        ipaddress.ip_network("10.8.0.0/24"),
+    )
+
+
+def test_a_network_written_with_host_bits_is_accepted(monkeypatch):
+    monkeypatch.setenv("TRUSTED_CLIENTS", "192.168.78.10/24")
+
+    assert parse_networks("TRUSTED_CLIENTS") == (ipaddress.ip_network("192.168.78.0/24"),)
+
+
+def test_trusted_networks_default_to_empty(env, monkeypatch):
+    monkeypatch.delenv("TRUSTED_CLIENTS", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXIES", raising=False)
+
+    settings = load_settings()
+
+    assert (settings.trusted_clients, settings.trusted_proxies) == ((), ())
+
+
+def test_an_invalid_trusted_network_is_refused(env, monkeypatch):
+    monkeypatch.setenv("TRUSTED_PROXIES", "not-an-ip")
+
+    with pytest.raises(RuntimeError, match="TRUSTED_PROXIES"):
+        load_settings()

@@ -12,7 +12,9 @@ The container must be able to reach the device IPs on the LAN (TCP 6668 for Tuya
 
 ## Environment
 
-Upload a `stack.env` with the variables from the [Configuration](../README.md#configuration) section, including `API_KEY` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Every Shortcut must send it in the `X-API-Key` header. `DB_PATH` keeps its default, `/data/automati.db`.
+Upload a `stack.env` with the variables from the [Configuration](../README.md#configuration) section, including `API_KEY` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Every Shortcut must send it in the `X-API-Key` header.
+
+`TRUSTED_CLIENTS` and `TRUSTED_PROXIES` are optional. Reserve a fixed address for the phone in the router (DHCP reservation) before listing it. Nginx Proxy Manager sets `X-Real-IP` from the TCP peer; list the Docker network it shares with automati in `TRUSTED_PROXIES`. Over the VPN, wg-easy masquerades every client, so the proxy sees one address for all of them: check the NPM access log from the VPN before adding it. `DB_PATH` keeps its default, `/data/automati.db`.
 
 Tuya keys contain characters such as `#`, `*` and `|`. Wrap each value in single quotes so `#` isn't read as a comment. If a device answers 503 with a key error after deploying, check how the value was loaded.
 

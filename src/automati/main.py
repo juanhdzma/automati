@@ -55,6 +55,8 @@ async def lifespan(app: FastAPI):
     async with build_http_client(settings.telegram_bot_token) as telegram_http:
         client = TuyaClient(settings.tuya_keys)
         app.state.api_key = settings.api_key
+        app.state.trusted_clients = settings.trusted_clients
+        app.state.trusted_proxies = settings.trusted_proxies
         app.state.device_client = client
         app.state.timer_store = store
         app.state.tv_remote = TvRemote(
